@@ -1,10 +1,7 @@
 import { useState } from "react";
 import { Alert } from "react-native";
 
-import {
-  GibDocument,
-  createDraftDocumentRef,
-} from "../../../models/gibDocument";
+import { GibDocument } from "../../../models/gibDocument";
 import { InvoiceDraftInput } from "../../../models/invoiceDraft";
 import { GibService } from "../../../services/gib";
 import { upsertBuyerFromInvoiceInput } from "../../../modules/buyers/buyerRepository";
@@ -66,19 +63,12 @@ export function useInvoiceDraftCreation({
 
       setResultText(JSON.stringify(result.raw, null, 2));
       setCreatedDraftInput(input);
-      setCreatedDocument(
-        createDraftDocumentRef({
-          ettn: result.ettn,
-          tarih: input.tarih,
-          alici:
-            input.aliciUnvan ||
-            `${input.aliciAdi} ${input.aliciSoyadi}`.trim(),
-          aliciVknTckn: input.vknTckn,
-        })
-      );
+      setCreatedDocument(result.document);
 
       setCreatedMessage(
-        "Fatura taslağı oluşturuldu. PDF görüntüleyebilir veya paylaşabilirsiniz."
+        result.document
+          ? "Fatura taslağı oluşturuldu. PDF görüntüleyebilir veya paylaşabilirsiniz."
+          : "Fatura taslağı oluşturuldu ancak belge otomatik eşleştirilemedi. Faturalar ekranından açabilirsiniz."
       );
 
       Alert.alert("Başarılı", "Fatura taslağı oluşturuldu.");

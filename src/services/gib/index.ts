@@ -37,7 +37,9 @@ export class GibService {
       this.client,
       this.pdfService
     );
-    this.invoiceService = new GibInvoiceService(this.client);
+    this.invoiceService = new GibInvoiceService(this.client, (gibDate) =>
+      this.documentService.getIssuedDocuments(gibDate, gibDate)
+    );
   }
 
   get isLoggedIn(): boolean {

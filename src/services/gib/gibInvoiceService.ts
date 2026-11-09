@@ -1,30 +1,45 @@
-import { createUuid } from "../../utils/uuid";
-import { GibClient } from "./gibClient";
+import { GibDocument } from "../../models/gibDocument";
 import {
   InvoiceDraftInput,
   buildInvoicePayload,
 } from "../../models/invoiceDraft";
+import { wait } from "../../utils/async";
+import { findNewDraft } from "./draftResolver";
+import { GibClient } from "./gibClient";
 
 export type CreateInvoiceDraftResult = {
   success: boolean;
-  /** Taslağa atanan ETTN. Belgeyi listede aramadan bulmak için kullanılır. */
-  ettn: string;
-  /** ETTN'nin uygulandığı, GİB'e gönderilen girdi. */
+  /**
+   * GİB'in oluşturduğu taslak. Listede kesin olarak eşleştirilemezse null
+   * (taslak yine de oluşmuştur; kullanıcı listeden açabilir).
+   */
+  document: GibDocument | null;
   input: InvoiceDraftInput;
   message: string;
   raw: any;
 };
 
+/** Belirli bir günün (GİB formatı: GG/AA/YYYY) belge listesini döndürür. */
+export type DayDocumentLister = (gibDate: string) => Promise<GibDocument[]>;
+
+const RESOLVE_ATTEMPTS = 4;
+const RESOLVE_DELAY_MS = 1500;
+
 export class GibInvoiceService {
-  constructor(private client: GibClient) {}
+  constructor(
+    private client: GibClient,
+    private listDayDocuments: DayDocumentLister,
+    private delay: (ms: number) => Promise<void> = wait
+  ) {}
 
   async createInvoiceDraft(
     input: InvoiceDraftInput
   ): Promise<CreateInvoiceDraftResult> {
-    // ETTN'yi biz üretiyoruz; böylece oluşan taslağı kesin olarak biliriz.
-    const ettn = input.ettn || createUuid();
-    const inputWithEttn: InvoiceDraftInput = { ...input, ettn };
-    const payload = buildInvoicePayload(inputWithEttn);
+    // Önceki liste alınamazsa oluşturmayı engellemeyiz; eşleştirme daha temkinli olur.
+    const before = await this.listDayDocuments(input.tarih).catch(() => null);
+
+    // faturaUuid boş gider; ETTN'yi GİB atar (dolu gönderilirse reddediliyor).
+    const payload = buildInvoicePayload(input);
 
     const result = await this.client.dispatch(
       "EARSIV_PORTAL_FATURA_OLUSTUR",
@@ -38,13 +53,47 @@ export class GibInvoiceService {
       throw new Error(message || "Taslak fatura oluşturulamadı.");
     }
 
+    const document = await this.resolveCreatedDraft(input, before);
+
     return {
       success: true,
-      ettn,
-      input: inputWithEttn,
+      document,
+      input,
       message,
       raw: result,
     };
+  }
+
+  private async resolveCreatedDraft(
+    input: InvoiceDraftInput,
+    before: GibDocument[] | null
+  ): Promise<GibDocument | null> {
+    for (let attempt = 1; attempt <= RESOLVE_ATTEMPTS; attempt += 1) {
+      if (attempt > 1) {
+        await this.delay(RESOLVE_DELAY_MS);
+      }
+
+      let after: GibDocument[];
+
+      try {
+        after = await this.listDayDocuments(input.tarih);
+      } catch {
+        continue;
+      }
+
+      const resolution = findNewDraft(before, after, input.vknTckn);
+
+      if (resolution.status === "found") {
+        return resolution.document;
+      }
+
+      if (resolution.status === "ambiguous") {
+        // Aynı anda başka bir yerden de taslak oluşmuş; yanlış belgeyi seçmeyelim.
+        return null;
+      }
+    }
+
+    return null;
   }
 
   private extractResultMessage(result: any) {

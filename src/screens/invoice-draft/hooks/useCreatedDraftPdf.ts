@@ -44,7 +44,7 @@ export function useCreatedDraftPdf({
 
     if (!createdDocument) {
       throw new Error(
-        "Oluşturulan fatura bilgisi bulunamadı. Lütfen taslağı yeniden oluşturun."
+        "Oluşturulan taslak belge listesinde kesin olarak eşleştirilemedi. Faturalar ekranından açabilirsiniz."
       );
     }
 

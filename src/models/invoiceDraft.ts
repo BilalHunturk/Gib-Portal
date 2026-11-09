@@ -13,9 +13,6 @@ export type InvoiceDraftLineInput = {
 };
 
 export type InvoiceDraftInput = {
-  /** Fatura ETTN (UUID). Boşsa servis katmanı üretir. */
-  ettn?: string;
-
   vknTckn: string;
   aliciUnvan: string;
   aliciAdi: string;
@@ -160,7 +157,8 @@ export function buildInvoicePayload(input: InvoiceDraftInput) {
     ? `${amountText}\n${userNote}`
     : amountText;
   return {
-    faturaUuid: input.ettn || "",
+    // GİB yeni taslakta dolu faturaUuid'yi reddediyor; ETTN'yi kendisi atar.
+    faturaUuid: "",
     belgeNumarasi: "",
     faturaTarihi: input.tarih,
     saat: input.saat,

@@ -1,6 +1,6 @@
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import dayjs from "dayjs";
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -10,6 +10,8 @@ import {
   View,
 } from "react-native";
 
+import { GibDocument } from "../models/gibDocument";
+import { SmsApprovalModal } from "../modules/approval/SmsApprovalModal";
 import { GibService } from "../services/gib";
 import {
   DateRangeFilter,
@@ -46,6 +48,8 @@ export function InvoiceListScreen({
     // Belge listesi yenilendiğinde eski PDF cache'i temizlensin.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.documents]);
+
+  const [approvalTarget, setApprovalTarget] = useState<GibDocument | null>(null);
 
   async function handleLogout() {
     try {
@@ -109,9 +113,20 @@ export function InvoiceListScreen({
             actionState={pdfActions.getActionState(item)}
             onOpenPdf={() => pdfActions.openDocumentPdf(item)}
             onSharePdf={() => pdfActions.shareDocumentPdf(item)}
+            onApprove={() => setApprovalTarget(item)}
           />
         )}
       />
+
+      {approvalTarget ? (
+        <SmsApprovalModal
+          visible
+          gib={gib}
+          documents={[approvalTarget]}
+          onClose={() => setApprovalTarget(null)}
+          onApproved={list.replaceDocuments}
+        />
+      ) : null}
     </View>
   );
 }

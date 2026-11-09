@@ -1,6 +1,6 @@
 import { Pressable, Text, View } from "react-native";
 
-import { GibDocument } from "../../../models/gibDocument";
+import { GibDocument, isApprovedStatus } from "../../../models/gibDocument";
 import { styles } from "../styles";
 
 type InvoiceCardProps = {
@@ -13,6 +13,7 @@ type InvoiceCardProps = {
   };
   onOpenPdf: () => void;
   onSharePdf: () => void;
+  onApprove: () => void;
 };
 
 export function InvoiceCard({
@@ -21,8 +22,10 @@ export function InvoiceCard({
   actionState,
   onOpenPdf,
   onSharePdf,
+  onApprove,
 }: InvoiceCardProps) {
   const actionsDisabled = loading || actionState.isBusy;
+  const canApprove = Boolean(document.ettn) && !isApprovedStatus(document.onayDurumu);
 
   return (
     <View style={styles.item}>
@@ -59,6 +62,16 @@ export function InvoiceCard({
           </Text>
         </Pressable>
       </View>
+
+      {canApprove ? (
+        <Pressable
+          style={[styles.approveButton, actionsDisabled && styles.disabledButton]}
+          onPress={onApprove}
+          disabled={actionsDisabled}
+        >
+          <Text style={styles.approveButtonText}>SMS ile Onayla</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

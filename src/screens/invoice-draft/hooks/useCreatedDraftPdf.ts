@@ -27,7 +27,8 @@ export function useCreatedDraftPdf({
     setCreatedPdfUri(null);
     setPreparingPdf(false);
     setActivePdfAction(null);
-  }, [createdDocument?.ettn]);
+    // Onaydan sonra imzalı sürüm indirilsin diye durum değişince de sıfırla.
+  }, [createdDocument?.ettn, createdDocument?.onayDurumu]);
 
   const isPdfBusy = Boolean(activePdfAction) || preparingPdf;
 

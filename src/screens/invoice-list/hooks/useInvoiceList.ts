@@ -122,6 +122,11 @@ export function useInvoiceList({ gib }: UseInvoiceListParams) {
     loadDocuments({ start, end });
   }
 
+  /** Onay gibi işlemlerden sonra güncellenen belgeleri listede değiştirir. */
+  function replaceDocuments(updated: GibDocument[]) {
+    setDocuments((current) => sortByDateDesc(mergeDocuments([current, updated])));
+  }
+
   useEffect(() => {
     loadDocuments();
     // İlk açılışta bir kez listelemek için dependency bilinçli olarak boş bırakıldı.
@@ -141,5 +146,6 @@ export function useInvoiceList({ gib }: UseInvoiceListParams) {
     loadDocuments: () => loadDocuments(),
     retryFailedChunks,
     selectMonth,
+    replaceDocuments,
   };
 }

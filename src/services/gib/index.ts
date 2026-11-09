@@ -4,6 +4,7 @@ import { GibDocumentService } from "./gibDocumentService";
 import { GibInvoiceService } from "./gibInvoiceService";
 import { GibPdfService } from "./gibPdfService";
 import { GibQrService } from "./gibQrService";
+import { GibSignService, SmsCodeRequest } from "./gibSignService";
 
 import { GibDocument } from "../../models/gibDocument";
 import {
@@ -25,6 +26,7 @@ export class GibService {
   private invoiceService: GibInvoiceService;
   private pdfService: GibPdfService;
   private qrService: GibQrService;
+  private signService: GibSignService;
 
   constructor() {
     this.client = new GibClient();
@@ -40,6 +42,7 @@ export class GibService {
     this.invoiceService = new GibInvoiceService(this.client, (gibDate) =>
       this.documentService.getIssuedDocuments(gibDate, gibDate)
     );
+    this.signService = new GibSignService(this.client);
   }
 
   get isLoggedIn(): boolean {
@@ -94,6 +97,62 @@ export class GibService {
   ): Promise<CreateInvoiceDraftResult> {
     return this.invoiceService.createInvoiceDraft(input);
   }
+
+  /** Portalda kayıtlı numaraya onay kodu gönderir. */
+  sendApprovalSms(): Promise<SmsCodeRequest> {
+    return this.signService.sendSmsCode();
+  }
+
+  /**
+   * SMS koduyla belgeleri onaylar (geri alınamaz). Ardından durumları
+   * listeden tekrar okur; okunamazsa belgeleri yerel olarak "Onaylandı" işaretler.
+   */
+  async approveWithSmsCode(
+    code: string,
+    oid: string,
+    documents: GibDocument[]
+  ): Promise<GibDocument[]> {
+    await this.signService.signWithSmsCode(code, oid, documents);
+    return this.refreshDocuments(documents);
+  }
+
+  private async refreshDocuments(documents: GibDocument[]): Promise<GibDocument[]> {
+    const dates = Array.from(
+      new Set(documents.map((doc) => toGibQueryDate(doc.tarih)).filter(Boolean))
+    ) as string[];
+
+    const fresh = new Map<string, GibDocument>();
+
+    for (const date of dates) {
+      try {
+        const docs = await this.documentService.getIssuedDocuments(date, date);
+        docs.forEach((doc) => fresh.set(doc.ettn, doc));
+      } catch {
+        // Durum okunamazsa aşağıda yerel işaretlemeye düşeriz.
+      }
+    }
+
+    return documents.map(
+      (doc) => fresh.get(doc.ettn) ?? { ...doc, onayDurumu: "Onaylandı" }
+    );
+  }
+}
+
+/** Liste tarihlerini (GG-AA-YYYY, GG.AA.YYYY, YYYY-AA-GG...) GİB sorgu biçimine çevirir. */
+export function toGibQueryDate(value: string): string | null {
+  const text = String(value ?? "").trim();
+
+  const dmy = text.match(/^(\d{2})[./-](\d{2})[./-](\d{4})/);
+  if (dmy) {
+    return `${dmy[1]}/${dmy[2]}/${dmy[3]}`;
+  }
+
+  const ymd = text.match(/^(\d{4})[./-](\d{2})[./-](\d{2})/);
+  if (ymd) {
+    return `${ymd[3]}/${ymd[2]}/${ymd[1]}`;
+  }
+
+  return null;
 }
 
 export { GibClient } from "./gibClient";
@@ -103,4 +162,6 @@ export { GibInvoiceService } from "./gibInvoiceService";
 export { GibPdfService } from "./gibPdfService";
 export { GibQrService } from "./gibQrService";
 export { GibApiError, GibSessionExpiredError } from "./gibErrors";
+export { GibSignService, maskPhone } from "./gibSignService";
+export type { SmsCodeRequest } from "./gibSignService";
 export * from "./documentRange";

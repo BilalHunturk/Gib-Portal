@@ -168,6 +168,17 @@ export const styles = StyleSheet.create({
     paddingVertical: 11,
     alignItems: "center",
   },
+  approveButton: {
+    borderWidth: 1,
+    borderColor: "#176b2c",
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: "center",
+  },
+  approveButtonText: {
+    color: "#176b2c",
+    fontWeight: "800",
+  },
   sharePdfButtonText: {
     color: "#fff",
     fontWeight: "800",

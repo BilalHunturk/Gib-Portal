@@ -16,6 +16,16 @@ export const BASE_URL = USE_TEST_ENV
 
 type FormValue = string | number | boolean | null | undefined;
 
+export type DispatchOptions = {
+  /** Varsayılan 30 sn. Toplu imza gibi uzun işlemler için artırılabilir. */
+  timeoutMs?: number;
+  /**
+   * false ise oturum düştüğünde yeniden giriş yapılıp istek TEKRARLANMAZ.
+   * Geri alınamaz işlemler (imza) için kullanılır.
+   */
+  retryOnSessionExpired?: boolean;
+};
+
 function toFormUrlEncoded(data: Record<string, FormValue>) {
   return Object.entries(data)
     .map(([key, value]) => {
@@ -81,12 +91,24 @@ export class GibClient {
   async dispatch(
     cmd: string,
     pageName: string,
-    payload: Record<string, any>
+    payload: Record<string, any>,
+    options: DispatchOptions = {}
   ) {
+    const timeoutMs = options.timeoutMs ?? 30000;
+
     try {
-      return await this.dispatchOnce(cmd, pageName, payload);
+      return await this.dispatchOnce(cmd, pageName, payload, timeoutMs);
     } catch (error) {
       if (!(error instanceof GibSessionExpiredError)) {
+        throw error;
+      }
+
+      if (options.retryOnSessionExpired === false) {
+        // Sessizce tekrar denemiyoruz; oturumu yenileyip kullanıcıya bırakıyoruz.
+        const renewed = await this.renewSession();
+        if (!renewed) {
+          this.notifySessionExpired();
+        }
         throw error;
       }
 
@@ -98,7 +120,7 @@ export class GibClient {
       }
 
       try {
-        return await this.dispatchOnce(cmd, pageName, payload);
+        return await this.dispatchOnce(cmd, pageName, payload, timeoutMs);
       } catch (retryError) {
         if (retryError instanceof GibSessionExpiredError) {
           this.notifySessionExpired();
@@ -111,7 +133,8 @@ export class GibClient {
   private async dispatchOnce(
     cmd: string,
     pageName: string,
-    payload: Record<string, any>
+    payload: Record<string, any>,
+    timeoutMs: number
   ) {
     if (!this.token) {
       throw new GibSessionExpiredError("Oturum bulunamadı. Lütfen giriş yapın.");
@@ -126,7 +149,7 @@ export class GibClient {
         pageName,
         jp: JSON.stringify(payload ?? {}),
       },
-      30000
+      timeoutMs
     );
 
     const errorMessage = extractGibErrorMessage(data);

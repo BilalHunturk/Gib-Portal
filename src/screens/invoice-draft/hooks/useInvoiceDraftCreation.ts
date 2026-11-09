@@ -17,6 +17,7 @@ type UseInvoiceDraftCreationResult = {
   resultText: string;
   createdDraftInput: InvoiceDraftInput | null;
   createdDocument: GibDocument | null;
+  setCreatedDocument: (document: GibDocument | null) => void;
   createdMessage: string;
   isDraftReady: boolean;
   createDraft: () => Promise<void>;
@@ -91,6 +92,7 @@ export function useInvoiceDraftCreation({
     resultText,
     createdDraftInput,
     createdDocument,
+    setCreatedDocument,
     createdMessage,
     isDraftReady,
     createDraft,

@@ -577,6 +577,20 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
 
+  approveInlineButton: {
+    backgroundColor: "#176b2c",
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: "center",
+    marginTop: 4,
+  },
+
+  approveInlineButtonText: {
+    color: "#fff",
+    fontWeight: "800",
+    fontSize: 15,
+  },
+
   newInvoiceInlineButton: {
     alignSelf: "flex-start",
     paddingVertical: 6,

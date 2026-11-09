@@ -88,6 +88,7 @@ describe("GibInvoiceService.createInvoiceDraft", () => {
     expect(dispatch.mock.calls[0][2].faturaUuid).toBe("");
     expect(lister).toHaveBeenCalledWith("09/11/2026");
     expect(result.document?.ettn).toBe("new");
+    expect(result.document?.tutar).toBe("120.00");
   });
 
   it("yeni belge listede gecikmeli görünürse tekrar dener", async () => {

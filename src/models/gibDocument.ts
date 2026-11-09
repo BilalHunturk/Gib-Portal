@@ -23,3 +23,9 @@ export function parseGibDocument(row: any): GibDocument {
     raw: row,
   };
 }
+
+/** GİB onay durumu metni "Onaylandı" mı? ("Onaylanmadı" ile karıştırmadan.) */
+export function isApprovedStatus(status: string): boolean {
+  const normalized = String(status ?? "").toLocaleLowerCase("tr-TR");
+  return normalized.includes("onaylandı") && !normalized.includes("onaylanmadı");
+}

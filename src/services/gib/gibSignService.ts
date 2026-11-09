@@ -1,0 +1,115 @@
+import { GibDocument, isApprovedStatus } from "../../models/gibDocument";
+import { GibClient } from "./gibClient";
+import { GibApiError } from "./gibErrors";
+
+export type SmsCodeRequest = {
+  /** GİB'in SMS işlemi için verdiği operasyon kimliği; doğrulamada geri gönderilir. */
+  oid: string;
+  /** Kullanıcıya gösterilecek maskeli numara, ör. "*** *** 45 67". */
+  maskedPhone: string;
+};
+
+/** Toplu imzada GİB yavaş cevap verebiliyor. */
+const SIGN_TIMEOUT_MS = 300_000;
+
+export function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+
+  if (digits.length < 4) {
+    return "***";
+  }
+
+  const last4 = digits.slice(-4);
+  return `*** *** ${last4.slice(0, 2)} ${last4.slice(2)}`;
+}
+
+/**
+ * e-Arşiv portalında taslak belgelerin SMS ile onaylanması (imzalanması).
+ *
+ * Akış: telefon sorgula -> SMS kodu gönder (oid döner) -> kod + oid + belgeler
+ * ile imzala. İmza geri alınamaz; bu yüzden istek asla otomatik tekrarlanmaz.
+ */
+export class GibSignService {
+  constructor(private client: GibClient) {}
+
+  async getPhoneNumber(): Promise<string | null> {
+    const result = await this.client.dispatch(
+      "EARSIV_PORTAL_TELEFONNO_SORGULA",
+      "RG_BASITTASLAKLAR",
+      {}
+    );
+
+    const phone = result?.data?.telefon;
+    return typeof phone === "string" && phone.trim() ? phone.trim() : null;
+  }
+
+  async sendSmsCode(): Promise<SmsCodeRequest> {
+    const phone = await this.getPhoneNumber();
+
+    if (!phone) {
+      throw new GibApiError(
+        "e-Arşiv portalında kayıtlı cep telefonu bulunamadı. Numaranızı portaldaki Kullanıcı Bilgileri ekranından ekleyin."
+      );
+    }
+
+    const result = await this.client.dispatch(
+      "EARSIV_PORTAL_SMSSIFRE_GONDER",
+      "RG_SMSONAY",
+      { CEPTEL: phone, KCEPTEL: false, TIP: "" }
+    );
+
+    const oid = result?.data?.oid;
+
+    if (typeof oid !== "string" || !oid) {
+      throw new GibApiError("SMS kodu gönderilemedi. Lütfen tekrar deneyin.", result);
+    }
+
+    return { oid, maskedPhone: maskPhone(phone) };
+  }
+
+  /**
+   * Kodu doğrular ve belgeleri imzalar. Başarısızsa hata fırlatır.
+   * Sadece onaylanmamış (taslak) belgeler gönderilmelidir.
+   */
+  async signWithSmsCode(
+    code: string,
+    oid: string,
+    documents: GibDocument[]
+  ): Promise<void> {
+    const cleanCode = code.replace(/\s+/g, "");
+
+    if (!cleanCode) {
+      throw new GibApiError("SMS kodunu giriniz.");
+    }
+
+    const toSign = documents.filter((doc) => doc.ettn && !isApprovedStatus(doc.onayDurumu));
+
+    if (toSign.length === 0) {
+      throw new GibApiError("Onaylanacak taslak belge bulunamadı.");
+    }
+
+    const result = await this.client.dispatch(
+      "0lhozfib5410mp",
+      "RG_SMSONAY",
+      {
+        DATA: toSign.map((doc) => ({
+          belgeTuru: doc.belgeTuru || "FATURA",
+          ettn: doc.ettn,
+        })),
+        SIFRE: cleanCode,
+        OID: oid,
+        OPR: 1,
+      },
+      { timeoutMs: SIGN_TIMEOUT_MS, retryOnSessionExpired: false }
+    );
+
+    if (String(result?.data?.sonuc) !== "1") {
+      const message =
+        typeof result?.data?.msg === "string" && result.data.msg.trim()
+          ? result.data.msg.trim()
+          : "Onay başarısız. SMS kodunu kontrol edip tekrar deneyin.";
+
+      throw new GibApiError(message, result);
+    }
+  }
+}

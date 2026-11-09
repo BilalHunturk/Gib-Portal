@@ -53,7 +53,12 @@ export class GibInvoiceService {
       throw new Error(message || "Taslak fatura oluşturulamadı.");
     }
 
-    const document = await this.resolveCreatedDraft(input, before);
+    const resolved = await this.resolveCreatedDraft(input, before);
+    // Liste satırlarında tutar gelmiyor; kendi hesapladığımız toplamı ekleyelim.
+    const document =
+      resolved && !resolved.tutar
+        ? { ...resolved, tutar: payload.odenecekTutar.toFixed(2) }
+        : resolved;
 
     return {
       success: true,

@@ -1,10 +1,12 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from "react-native";
 
+import { isApprovedStatus } from "../models/gibDocument";
+import { SmsApprovalModal } from "../modules/approval/SmsApprovalModal";
 import { GibService } from "../services/gib";
 import {
   AddressCard,
@@ -37,6 +39,7 @@ export function InvoiceDraftScreen({ gib, onBack }: Props) {
     loading,
     resultText,
     createdDocument,
+    setCreatedDocument,
     createdMessage,
     isDraftReady,
     createDraft,
@@ -58,6 +61,9 @@ export function InvoiceDraftScreen({ gib, onBack }: Props) {
     loading,
     createdDocument,
   });
+
+  const [approvalVisible, setApprovalVisible] = useState(false);
+  const isApproved = Boolean(createdDocument && isApprovedStatus(createdDocument.onayDurumu));
 
   function resetFormAfterSuccess() {
     form.resetFormAfterSuccess();
@@ -87,6 +93,9 @@ export function InvoiceDraftScreen({ gib, onBack }: Props) {
         <DraftSuccessCard
           message={createdMessage}
           isPdfBusy={isPdfBusy}
+          canApprove={Boolean(createdDocument) && !isApproved}
+          isApproved={isApproved}
+          onApprove={() => setApprovalVisible(true)}
           onReset={resetFormAfterSuccess}
         />
       </ScrollView>
@@ -102,6 +111,16 @@ export function InvoiceDraftScreen({ gib, onBack }: Props) {
         onClose={() => form.setUnitPickerLineId(null)}
         onSelect={form.selectUnit}
       />
+
+      {createdDocument ? (
+        <SmsApprovalModal
+          visible={approvalVisible}
+          gib={gib}
+          documents={[createdDocument]}
+          onClose={() => setApprovalVisible(false)}
+          onApproved={([updated]) => setCreatedDocument(updated)}
+        />
+      ) : null}
 
       <DraftBottomBar
         totals={form.totals}

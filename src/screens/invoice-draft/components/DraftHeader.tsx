@@ -21,7 +21,7 @@ export function DraftHeader({ loading, onBack }: Props) {
 
       <View style={styles.headerTitleBlock}>
         <Text style={styles.title}>Fatura Yaz</Text>
-        <Text style={styles.subtitle}>Sadece taslak oluşturur, SMS onayı yapmaz.</Text>
+        <Text style={styles.subtitle}>Taslak oluşturun, ardından SMS ile onaylayın.</Text>
       </View>
 
       <View style={styles.testBadge}>

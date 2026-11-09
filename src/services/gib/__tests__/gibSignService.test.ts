@@ -159,3 +159,46 @@ describe("GibClient retryOnSessionExpired: false", () => {
     expect(axios.post).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("GibService.approveWithSmsCode doğrulaması", () => {
+  const { GibService } = require("..") as typeof import("..");
+  const { GibDocumentService } = require("../gibDocumentService") as typeof import("../gibDocumentService");
+
+  afterEach(() => jest.restoreAllMocks());
+
+  function arrange(listResult: GibDocument[] | Error) {
+    jest.spyOn(GibSignService.prototype, "signWithSmsCode").mockResolvedValue();
+    const list = jest.spyOn(GibDocumentService.prototype, "getIssuedDocuments");
+    if (listResult instanceof Error) list.mockRejectedValue(listResult);
+    else list.mockResolvedValue(listResult);
+    return { service: new GibService(), list };
+  }
+
+  it("GİB'den onaylı okununca confirmed döner", async () => {
+    const { service, list } = arrange([doc("a", "Onaylandı")]);
+
+    const result = await service.approveWithSmsCode("123456", "OID", [doc("a")]);
+
+    expect(result.outcome).toBe("confirmed");
+    expect(result.documents[0].onayDurumu).toBe("Onaylandı");
+    expect(list).toHaveBeenCalledWith("09/11/2026", "09/11/2026");
+  });
+
+  it("başarılı dendiği halde hâlâ onaysızsa not_applied döner", async () => {
+    const { service } = arrange([doc("a", "Onaylanmadı")]);
+
+    const result = await service.approveWithSmsCode("123456", "OID", [doc("a")]);
+
+    expect(result.outcome).toBe("not_applied");
+    expect(result.documents[0].onayDurumu).toBe("Onaylanmadı");
+  });
+
+  it("durum okunamazsa unverified döner ve yerelde onaylı işaretler", async () => {
+    const { service } = arrange(new Error("ağ"));
+
+    const result = await service.approveWithSmsCode("123456", "OID", [doc("a")]);
+
+    expect(result.outcome).toBe("unverified");
+    expect(result.documents[0].onayDurumu).toBe("Onaylandı");
+  });
+});

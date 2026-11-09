@@ -148,15 +148,29 @@ export function SmsApprovalModal({
           ) : null}
 
           {approval.step === "done" ? (
-            <View style={styles.done}>
-              <Text style={styles.doneIcon}>✓</Text>
-              <Text style={styles.doneTitle}>Fatura onaylandı</Text>
-              <Text style={styles.hint}>
-                {documents.length > 1
-                  ? `${documents.length} belge onaylandı.`
-                  : "Belge GİB'de onaylandı olarak işaretlendi."}
-              </Text>
-            </View>
+            approval.outcome === "not_applied" ? (
+              <View style={styles.done}>
+                <Text style={[styles.doneIcon, styles.warnIcon]}>!</Text>
+                <Text style={styles.doneTitle}>Onay doğrulanamadı</Text>
+                <Text style={styles.hint}>
+                  GİB işlemi başarılı bildirdi ancak belge hâlâ "Onaylanmadı"
+                  görünüyor. Lütfen e-Arşiv portalından kontrol edin; tekrar
+                  onaylamadan önce durumu doğrulayın.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.done}>
+                <Text style={styles.doneIcon}>✓</Text>
+                <Text style={styles.doneTitle}>Fatura onaylandı</Text>
+                <Text style={styles.hint}>
+                  {approval.outcome === "unverified"
+                    ? "GİB onayı kabul etti. Güncel durumu görmek için listeyi yenileyin."
+                    : documents.length > 1
+                      ? `${documents.length} belge onaylandı.`
+                      : "Belge GİB'de onaylandı olarak görünüyor."}
+                </Text>
+              </View>
+            )
           ) : null}
 
           {approval.error ? <Text style={styles.error}>{approval.error}</Text> : null}
@@ -302,6 +316,9 @@ const styles = StyleSheet.create({
     fontSize: 40,
     color: "#176b2c",
     fontWeight: "800",
+  },
+  warnIcon: {
+    color: "#b26a00",
   },
   doneTitle: {
     fontSize: 18,

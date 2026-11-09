@@ -155,6 +155,11 @@ export class GibClient {
     const errorMessage = extractGibErrorMessage(data);
 
     if (errorMessage) {
+      if (__DEV__ && process.env.NODE_ENV !== "test") {
+        // Sadece komut adı ve hata metni; payload kişisel veri içerebilir.
+        console.warn(`[GİB] ${cmd} (${pageName}) hata: ${errorMessage}`);
+      }
+
       if (isSessionExpiredMessage(errorMessage)) {
         throw new GibSessionExpiredError(errorMessage, data);
       }

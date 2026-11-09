@@ -1,5 +1,5 @@
 import { GibDocument, isApprovedStatus } from "../../models/gibDocument";
-import { GibClient } from "./gibClient";
+import { GibClient, USE_TEST_ENV } from "./gibClient";
 import { GibApiError } from "./gibErrors";
 
 export type SmsCodeRequest = {
@@ -44,7 +44,22 @@ export class GibSignService {
   }
 
   async sendSmsCode(): Promise<SmsCodeRequest> {
-    const phone = await this.getPhoneNumber();
+    let phone: string | null;
+
+    try {
+      phone = await this.getPhoneNumber();
+    } catch (error) {
+      if (USE_TEST_ENV && error instanceof GibApiError) {
+        // GİB test ortamındaki ortak hesaplarda SMS imzası yetkisi yok.
+        throw new GibApiError(
+          `${error.message}
+
+Test ortamında SMS onayı desteklenmiyor olabilir; gerçek hesapla deneyin.`,
+          error.raw
+        );
+      }
+      throw error;
+    }
 
     if (!phone) {
       throw new GibApiError(

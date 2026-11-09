@@ -6,7 +6,7 @@ import { GibPdfService } from "./gibPdfService";
 import { GibQrService } from "./gibQrService";
 import { GibSignService, SmsCodeRequest } from "./gibSignService";
 
-import { GibDocument } from "../../models/gibDocument";
+import { GibDocument, isApprovedStatus } from "../../models/gibDocument";
 import {
   ChunkProgress,
   ChunkedQueryResult,
@@ -104,19 +104,20 @@ export class GibService {
   }
 
   /**
-   * SMS koduyla belgeleri onaylar (geri alınamaz). Ardından durumları
-   * listeden tekrar okur; okunamazsa belgeleri yerel olarak "Onaylandı" işaretler.
+   * SMS koduyla belgeleri onaylar (geri alınamaz). GİB "başarılı" dese bile
+   * belgenin imzalanmadığı durumlar bildirildiği için durumu listeden tekrar
+   * okuyup sonucu doğrularız.
    */
   async approveWithSmsCode(
     code: string,
     oid: string,
     documents: GibDocument[]
-  ): Promise<GibDocument[]> {
+  ): Promise<ApprovalResult> {
     await this.signService.signWithSmsCode(code, oid, documents);
-    return this.refreshDocuments(documents);
+    return this.verifyApproval(documents);
   }
 
-  private async refreshDocuments(documents: GibDocument[]): Promise<GibDocument[]> {
+  private async verifyApproval(documents: GibDocument[]): Promise<ApprovalResult> {
     const dates = Array.from(
       new Set(documents.map((doc) => toGibQueryDate(doc.tarih)).filter(Boolean))
     ) as string[];
@@ -128,15 +129,45 @@ export class GibService {
         const docs = await this.documentService.getIssuedDocuments(date, date);
         docs.forEach((doc) => fresh.set(doc.ettn, doc));
       } catch {
-        // Durum okunamazsa aşağıda yerel işaretlemeye düşeriz.
+        // Okunamayan günler "doğrulanamadı" sayılır.
       }
     }
 
-    return documents.map(
-      (doc) => fresh.get(doc.ettn) ?? { ...doc, onayDurumu: "Onaylandı" }
-    );
+    const readBack = documents.map((doc) => fresh.get(doc.ettn));
+
+    if (readBack.some((doc) => doc && !isApprovedStatus(doc.onayDurumu))) {
+      return {
+        outcome: "not_applied",
+        documents: documents.map((doc, i) => readBack[i] ?? doc),
+      };
+    }
+
+    if (readBack.some((doc) => !doc)) {
+      // GİB başarılı dedi ama okuyamadık: yerelde onaylı göster, kullanıcı listeyi yenilesin.
+      return {
+        outcome: "unverified",
+        documents: documents.map(
+          (doc, i) => readBack[i] ?? { ...doc, onayDurumu: "Onaylandı" }
+        ),
+      };
+    }
+
+    return { outcome: "confirmed", documents: readBack as GibDocument[] };
   }
 }
+
+export type ApprovalOutcome =
+  /** GİB'den tekrar okundu, hepsi "Onaylandı". */
+  | "confirmed"
+  /** GİB başarılı dedi ama durum okunamadı. */
+  | "unverified"
+  /** GİB başarılı dedi ama en az bir belge hâlâ onaysız görünüyor. */
+  | "not_applied";
+
+export type ApprovalResult = {
+  outcome: ApprovalOutcome;
+  documents: GibDocument[];
+};
 
 /** Liste tarihlerini (GG-AA-YYYY, GG.AA.YYYY, YYYY-AA-GG...) GİB sorgu biçimine çevirir. */
 export function toGibQueryDate(value: string): string | null {

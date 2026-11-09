@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
 import { GibDocument } from "../../models/gibDocument";
-import { GibService, GibSessionExpiredError } from "../../services/gib";
+import {
+  ApprovalOutcome,
+  GibService,
+  GibSessionExpiredError,
+} from "../../services/gib";
 
 export type SmsApprovalStep = "confirm" | "code" | "done";
 
@@ -22,6 +26,7 @@ export function useSmsApproval({ gib, documents, onApproved }: Params) {
   const [maskedPhone, setMaskedPhone] = useState("");
   const [code, setCode] = useState("");
   const [resendIn, setResendIn] = useState(0);
+  const [outcome, setOutcome] = useState<ApprovalOutcome | null>(null);
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -58,6 +63,7 @@ export function useSmsApproval({ gib, documents, onApproved }: Params) {
     setMaskedPhone("");
     setCode("");
     setResendIn(0);
+    setOutcome(null);
   }
 
   async function sendCode() {
@@ -92,11 +98,12 @@ export function useSmsApproval({ gib, documents, onApproved }: Params) {
     setError("");
 
     try {
-      const updated = await gib.approveWithSmsCode(code, oid, documents);
+      const result = await gib.approveWithSmsCode(code, oid, documents);
 
       stopTimer();
+      setOutcome(result.outcome);
       setStep("done");
-      onApproved(updated);
+      onApproved(result.documents);
     } catch (err: any) {
       if (err instanceof GibSessionExpiredError) {
         // Oturum yenilendi ama eski kod/oid geçersiz; kullanıcı yeni kod istemeli.
@@ -122,6 +129,7 @@ export function useSmsApproval({ gib, documents, onApproved }: Params) {
     code,
     setCode,
     resendIn,
+    outcome,
     canApprove: Boolean(oid) && code.replace(/\s+/g, "").length >= 4 && !busy,
     sendCode,
     approve,

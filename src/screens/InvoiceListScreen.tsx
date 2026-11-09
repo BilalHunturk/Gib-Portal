@@ -14,6 +14,7 @@ import { GibService } from "../services/gib";
 import {
   DateRangeFilter,
   EmptyInvoiceList,
+  FailedChunksNotice,
   InvoiceCard,
   InvoiceListHeader,
 } from "./invoice-list/components";
@@ -71,14 +72,22 @@ export function InvoiceListScreen({
         startDate={list.startDate}
         endDate={list.endDate}
         loading={list.loading}
+        progress={list.progress}
         onStartDateChange={list.setStartDate}
         onEndDateChange={list.setEndDate}
         onRefresh={list.loadDocuments}
+        onSelectMonth={list.selectMonth}
       />
 
       {list.loading ? <ActivityIndicator style={{ marginTop: 20 }} /> : null}
 
       {list.error ? <Text style={styles.error}>{list.error}</Text> : null}
+
+      <FailedChunksNotice
+        failedChunks={list.failedChunks}
+        loading={list.loading}
+        onRetry={list.retryFailedChunks}
+      />
 
       <EmptyInvoiceList
         loading={list.loading}

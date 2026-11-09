@@ -1,41 +1,33 @@
-import { Dispatch, SetStateAction, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert } from "react-native";
 
 import { GibDocument } from "../../../models/gibDocument";
-import { InvoiceDraftInput } from "../../../models/invoiceDraft";
 import { GibService } from "../../../services/gib";
 import { withTimeout } from "../../../utils/async";
 import { openPdfFile, sharePdfFile } from "../../../utils/pdfActions";
-import { useDraftDocumentFinder } from "./useDraftDocumentFinder";
 
 type PdfAction = "open" | "share";
 
 type UseCreatedDraftPdfParams = {
   gib: GibService;
   loading: boolean;
-  createdDraftInput: InvoiceDraftInput | null;
   createdDocument: GibDocument | null;
-  setCreatedDocument: Dispatch<SetStateAction<GibDocument | null>>;
 };
 
 export function useCreatedDraftPdf({
   gib,
   loading,
-  createdDraftInput,
   createdDocument,
-  setCreatedDocument,
 }: UseCreatedDraftPdfParams) {
   const [createdPdfUri, setCreatedPdfUri] = useState<string | null>(null);
   const [preparingPdf, setPreparingPdf] = useState(false);
   const [activePdfAction, setActivePdfAction] = useState<PdfAction | null>(null);
 
-  const { findCreatedDraftDocument } = useDraftDocumentFinder(gib);
-
   useEffect(() => {
     setCreatedPdfUri(null);
     setPreparingPdf(false);
     setActivePdfAction(null);
-  }, [createdDraftInput]);
+  }, [createdDocument?.ettn]);
 
   const isPdfBusy = Boolean(activePdfAction) || preparingPdf;
 
@@ -50,7 +42,7 @@ export function useCreatedDraftPdf({
       return createdPdfUri;
     }
 
-    if (!createdDraftInput) {
+    if (!createdDocument) {
       throw new Error(
         "Oluşturulan fatura bilgisi bulunamadı. Lütfen taslağı yeniden oluşturun."
       );
@@ -59,23 +51,8 @@ export function useCreatedDraftPdf({
     setPreparingPdf(true);
 
     try {
-      let document = createdDocument;
-
-      if (!document) {
-
-        document = await findCreatedDraftDocument(createdDraftInput);
-
-        if (!document) {
-          throw new Error(
-            "Fatura taslağı belge listesinde güvenli şekilde bulunamadı. Birkaç saniye sonra tekrar deneyin veya Faturalar ekranından listeyi yenileyin."
-          );
-        }
-
-        setCreatedDocument(document);
-      }
-
       const uri = await withTimeout(
-        gib.downloadDocument(document),
+        gib.downloadDocument(createdDocument),
         45000,
         "PDF hazırlanırken zaman aşımı oluştu. Lütfen tekrar deneyin."
       );

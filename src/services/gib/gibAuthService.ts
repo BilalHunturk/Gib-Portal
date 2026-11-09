@@ -6,7 +6,15 @@ const ACTIVE_TOKEN_KEY = USE_TEST_ENV
   : "gib_active_token_prod";
 
 export class GibAuthService {
-  constructor(private client: GibClient) {}
+  /**
+   * Oturum düştüğünde sessizce yeniden giriş yapabilmek için bellekte tutulur.
+   * Diske yazılmaz; uygulama kapanınca kaybolur.
+   */
+  private credentials: { username: string; password: string } | null = null;
+
+  constructor(private client: GibClient) {
+    this.client.setReauthenticator(() => this.relogin());
+  }
 
   async login(username: string, password: string) {
     await this.logoutStoredTokenIfExists();
@@ -34,6 +42,7 @@ export class GibAuthService {
     const token = String(data.token);
 
     this.client.setToken(token);
+    this.credentials = { username, password };
 
     // Amaç: Uygulama kapanırsa sonraki girişte eski token'ı kapatmayı denemek.
     await SecureStore.setItemAsync(ACTIVE_TOKEN_KEY, token);
@@ -42,6 +51,8 @@ export class GibAuthService {
   }
 
   async logout() {
+    this.credentials = null;
+
     const activeToken =
       this.client.getToken() ?? (await SecureStore.getItemAsync(ACTIVE_TOKEN_KEY));
 
@@ -56,6 +67,21 @@ export class GibAuthService {
     } finally {
       this.client.clearToken();
       await SecureStore.deleteItemAsync(ACTIVE_TOKEN_KEY);
+    }
+  }
+
+  private async relogin(): Promise<boolean> {
+    if (!this.credentials) {
+      return false;
+    }
+
+    const { username, password } = this.credentials;
+
+    try {
+      await this.login(username, password);
+      return true;
+    } catch {
+      return false;
     }
   }
 

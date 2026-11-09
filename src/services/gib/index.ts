@@ -7,6 +7,11 @@ import { GibQrService } from "./gibQrService";
 
 import { GibDocument } from "../../models/gibDocument";
 import {
+  ChunkProgress,
+  ChunkedQueryResult,
+  DateChunk,
+} from "./documentRange";
+import {
   InvoiceDraftInput,
 } from "../../models/invoiceDraft";
 import {
@@ -47,11 +52,31 @@ export class GibService {
     return this.authService.logout();
   }
 
+  /** Oturum düşüp yeniden giriş de başarısız olduğunda çağrılır. */
+  setSessionExpiredHandler(handler: (() => void) | null): void {
+    this.client.setSessionExpiredHandler(handler);
+  }
+
   getIssuedDocuments(
     startDate: string,
     endDate: string
   ): Promise<GibDocument[]> {
     return this.documentService.getIssuedDocuments(startDate, endDate);
+  }
+
+  getIssuedDocumentsInRange(
+    start: Date,
+    end: Date,
+    onProgress?: (progress: ChunkProgress) => void
+  ): Promise<ChunkedQueryResult> {
+    return this.documentService.getIssuedDocumentsInRange(start, end, onProgress);
+  }
+
+  retryDocumentChunks(
+    chunks: DateChunk[],
+    onProgress?: (progress: ChunkProgress) => void
+  ): Promise<ChunkedQueryResult> {
+    return this.documentService.queryChunks(chunks, onProgress);
   }
 
   buildDownloadUrl(document: GibDocument): string {
@@ -75,3 +100,5 @@ export { GibDocumentService } from "./gibDocumentService";
 export { GibInvoiceService } from "./gibInvoiceService";
 export { GibPdfService } from "./gibPdfService";
 export { GibQrService } from "./gibQrService";
+export { GibApiError, GibSessionExpiredError } from "./gibErrors";
+export * from "./documentRange";

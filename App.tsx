@@ -1,6 +1,6 @@
 import React, { useMemo, useState, useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
-import { View, ActivityIndicator, Text } from "react-native";
+import { View, ActivityIndicator, Text, Alert } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
 import { AppNavigator } from "./src/navigation/AppNavigator";
@@ -20,6 +20,20 @@ export default function App() {
   useEffect(() => {
     autoLoginWithSavedCredentials();
   }, []);
+
+  useEffect(() => {
+    // Oturum düşer ve otomatik yeniden giriş de başarısız olursa giriş ekranına dön.
+    gib.setSessionExpiredHandler(() => {
+      setLoggedIn(false);
+      setAutoLoginFailed(false);
+      Alert.alert(
+        "Oturum sona erdi",
+        "GİB oturumunuz sona erdi. Lütfen tekrar giriş yapın."
+      );
+    });
+
+    return () => gib.setSessionExpiredHandler(null);
+  }, [gib]);
 
   async function autoLoginWithSavedCredentials() {
     try {

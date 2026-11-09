@@ -1,3 +1,4 @@
+import { createUuid } from "../../utils/uuid";
 import { GibClient } from "./gibClient";
 import {
   InvoiceDraftInput,
@@ -6,6 +7,10 @@ import {
 
 export type CreateInvoiceDraftResult = {
   success: boolean;
+  /** Taslağa atanan ETTN. Belgeyi listede aramadan bulmak için kullanılır. */
+  ettn: string;
+  /** ETTN'nin uygulandığı, GİB'e gönderilen girdi. */
+  input: InvoiceDraftInput;
   message: string;
   raw: any;
 };
@@ -16,7 +21,10 @@ export class GibInvoiceService {
   async createInvoiceDraft(
     input: InvoiceDraftInput
   ): Promise<CreateInvoiceDraftResult> {
-    const payload = buildInvoicePayload(input);
+    // ETTN'yi biz üretiyoruz; böylece oluşan taslağı kesin olarak biliriz.
+    const ettn = input.ettn || createUuid();
+    const inputWithEttn: InvoiceDraftInput = { ...input, ettn };
+    const payload = buildInvoicePayload(inputWithEttn);
 
     const result = await this.client.dispatch(
       "EARSIV_PORTAL_FATURA_OLUSTUR",
@@ -32,6 +40,8 @@ export class GibInvoiceService {
 
     return {
       success: true,
+      ettn,
+      input: inputWithEttn,
       message,
       raw: result,
     };

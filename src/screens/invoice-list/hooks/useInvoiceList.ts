@@ -1,50 +1,125 @@
 import dayjs from "dayjs";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { GibDocument } from "../../../models/gibDocument";
-import { GibService } from "../../../services/gib";
-import { formatDateForGib, parseDocumentDate } from "../domain/invoiceListDate";
+import {
+  ChunkFailure,
+  ChunkProgress,
+  GibService,
+  mergeDocuments,
+} from "../../../services/gib";
+import { parseDocumentDate } from "../domain/invoiceListDate";
 
 type UseInvoiceListParams = {
   gib: GibService;
 };
 
+function sortByDateDesc(docs: GibDocument[]) {
+  return [...docs].sort((a, b) => parseDocumentDate(b.tarih) - parseDocumentDate(a.tarih));
+}
+
 export function useInvoiceList({ gib }: UseInvoiceListParams) {
   const [documents, setDocuments] = useState<GibDocument[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [progress, setProgress] = useState<ChunkProgress | null>(null);
+  const [failedChunks, setFailedChunks] = useState<ChunkFailure[]>([]);
 
   const [startDate, setStartDate] = useState<Date>(
     dayjs().startOf("month").toDate()
   );
   const [endDate, setEndDate] = useState<Date>(new Date());
 
-  async function loadDocuments() {
-    setError("");
+  // Eski bir sorgunun sonucu yenisinin üzerine yazılmasın.
+  const requestIdRef = useRef(0);
 
-    if (dayjs(startDate).isAfter(dayjs(endDate), "day")) {
-      setError("Başlangıç tarihi bitiş tarihinden sonra olamaz.");
-      return;
-    }
+  async function loadDocuments(range?: { start: Date; end: Date }) {
+    const start = range?.start ?? startDate;
+    const end = range?.end ?? endDate;
+    const requestId = ++requestIdRef.current;
+
+    setError("");
+    setFailedChunks([]);
 
     try {
       setLoading(true);
 
-      const start = formatDateForGib(startDate);
-      const end = formatDateForGib(endDate);
-
-      const docs = await gib.getIssuedDocuments(start, end);
-
-      const sortedDocs = [...docs].sort((a: GibDocument, b: GibDocument) => {
-        return parseDocumentDate(b.tarih) - parseDocumentDate(a.tarih);
+      const result = await gib.getIssuedDocumentsInRange(start, end, (p) => {
+        if (requestId === requestIdRef.current) {
+          setProgress(p);
+        }
       });
 
-      setDocuments(sortedDocs);
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
+      setDocuments(sortByDateDesc(result.documents));
+      setFailedChunks(result.failedChunks);
     } catch (err: any) {
-      setError(err?.message ?? "Belgeler alınamadı.");
+      if (requestId === requestIdRef.current) {
+        setError(err?.message ?? "Belgeler alınamadı.");
+      }
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+        setProgress(null);
+      }
     }
+  }
+
+  /** Sadece başarısız haftaları yeniden sorgular ve mevcut listeye ekler. */
+  async function retryFailedChunks() {
+    if (failedChunks.length === 0) {
+      return;
+    }
+
+    const requestId = ++requestIdRef.current;
+    const chunksToRetry = failedChunks;
+
+    setError("");
+
+    try {
+      setLoading(true);
+
+      const result = await gib.retryDocumentChunks(chunksToRetry, (p) => {
+        if (requestId === requestIdRef.current) {
+          setProgress(p);
+        }
+      });
+
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
+      setDocuments((current) =>
+        sortByDateDesc(mergeDocuments([current, result.documents]))
+      );
+      setFailedChunks(result.failedChunks);
+    } catch (err: any) {
+      if (requestId === requestIdRef.current) {
+        setError(err?.message ?? "Belgeler alınamadı.");
+      }
+    } finally {
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+        setProgress(null);
+      }
+    }
+  }
+
+  /** Ay kısayolu: seçilen ayın tamamını (içinde bulunulan ay ise bugüne kadar) yükler. */
+  function selectMonth(monthOffset: number) {
+    const month = dayjs().add(monthOffset, "month");
+    const start = month.startOf("month").toDate();
+    const monthEnd = month.endOf("month");
+    const end = (monthEnd.isAfter(dayjs()) ? dayjs() : monthEnd)
+      .startOf("day")
+      .toDate();
+
+    setStartDate(start);
+    setEndDate(end);
+    loadDocuments({ start, end });
   }
 
   useEffect(() => {
@@ -57,10 +132,14 @@ export function useInvoiceList({ gib }: UseInvoiceListParams) {
     documents,
     loading,
     error,
+    progress,
+    failedChunks,
     startDate,
     endDate,
     setStartDate,
     setEndDate,
-    loadDocuments,
+    loadDocuments: () => loadDocuments(),
+    retryFailedChunks,
+    selectMonth,
   };
 }

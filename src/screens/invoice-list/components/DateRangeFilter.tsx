@@ -3,24 +3,34 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 
+import { ChunkProgress } from "../../../services/gib";
 import { styles } from "../styles";
+
+const MONTH_SHORTCUTS = [
+  { label: "Bu ay", offset: 0 },
+  { label: "Geçen ay", offset: -1 },
+];
 
 type DateRangeFilterProps = {
   startDate: Date;
   endDate: Date;
   loading: boolean;
+  progress: ChunkProgress | null;
   onStartDateChange: (date: Date) => void;
   onEndDateChange: (date: Date) => void;
   onRefresh: () => void;
+  onSelectMonth: (monthOffset: number) => void;
 };
 
 export function DateRangeFilter({
   startDate,
   endDate,
   loading,
+  progress,
   onStartDateChange,
   onEndDateChange,
   onRefresh,
+  onSelectMonth,
 }: DateRangeFilterProps) {
   const [showStartPicker, setShowStartPicker] = useState(false);
   const [showEndPicker, setShowEndPicker] = useState(false);
@@ -28,7 +38,22 @@ export function DateRangeFilter({
   return (
     <>
       <View style={styles.filterCard}>
-        <Text style={styles.filterTitle}>Tarih Aralığı</Text>
+        <View style={styles.filterTitleRow}>
+          <Text style={styles.filterTitle}>Tarih Aralığı</Text>
+
+          <View style={styles.chipRow}>
+            {MONTH_SHORTCUTS.map((shortcut) => (
+              <Pressable
+                key={shortcut.offset}
+                style={[styles.chip, loading && styles.disabledButton]}
+                onPress={() => onSelectMonth(shortcut.offset)}
+                disabled={loading}
+              >
+                <Text style={styles.chipText}>{shortcut.label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
 
         <View style={styles.dateRow}>
           <Pressable
@@ -60,7 +85,11 @@ export function DateRangeFilter({
           disabled={loading}
         >
           <Text style={styles.refreshButtonText}>
-            {loading ? "Listeleniyor..." : "Faturaları Listele"}
+            {loading
+              ? progress && progress.total > 1
+                ? `Listeleniyor (${progress.completed}/${progress.total} hafta)`
+                : "Listeleniyor..."
+              : "Faturaları Listele"}
           </Text>
         </Pressable>
       </View>

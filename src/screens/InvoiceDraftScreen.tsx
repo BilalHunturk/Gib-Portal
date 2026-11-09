@@ -36,9 +36,7 @@ export function InvoiceDraftScreen({ gib, onBack }: Props) {
   const {
     loading,
     resultText,
-    createdDraftInput,
     createdDocument,
-    setCreatedDocument,
     createdMessage,
     isDraftReady,
     createDraft,
@@ -58,9 +56,7 @@ export function InvoiceDraftScreen({ gib, onBack }: Props) {
   } = useCreatedDraftPdf({
     gib,
     loading,
-    createdDraftInput,
     createdDocument,
-    setCreatedDocument,
   });
 
   function resetFormAfterSuccess() {

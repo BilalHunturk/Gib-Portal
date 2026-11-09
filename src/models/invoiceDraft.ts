@@ -13,6 +13,9 @@ export type InvoiceDraftLineInput = {
 };
 
 export type InvoiceDraftInput = {
+  /** Fatura ETTN (UUID). Boşsa servis katmanı üretir. */
+  ettn?: string;
+
   vknTckn: string;
   aliciUnvan: string;
   aliciAdi: string;
@@ -157,8 +160,7 @@ export function buildInvoicePayload(input: InvoiceDraftInput) {
     ? `${amountText}\n${userNote}`
     : amountText;
   return {
-    // faturaUuid: createUuid(),
-    faturaUuid: "",
+    faturaUuid: input.ettn || "",
     belgeNumarasi: "",
     faturaTarihi: input.tarih,
     saat: input.saat,
@@ -233,12 +235,4 @@ export function nowAsGibTime() {
   const ss = String(now.getSeconds()).padStart(2, "0");
 
   return `${hh}:${mm}:${ss}`;
-}
-
-export function createUuid() {
-  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
-    const random = Math.floor(Math.random() * 16);
-    const value = char === "x" ? random : (random & 0x3) | 0x8;
-    return value.toString(16);
-  });
 }

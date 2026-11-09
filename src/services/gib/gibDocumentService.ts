@@ -1,6 +1,18 @@
 import * as FileSystem from "expo-file-system/legacy";
 import { GibDocument, parseGibDocument } from "../../models/gibDocument";
+import dayjs from "dayjs";
+
+import {
+  ChunkProgress,
+  ChunkedQueryResult,
+  DateChunk,
+  MAX_RANGE_DAYS,
+  countDaysInclusive,
+  queryInChunks,
+  splitDateRange,
+} from "./documentRange";
 import { GibClient } from "./gibClient";
+import { GibSessionExpiredError } from "./gibErrors";
 import { GibPdfService } from "./gibPdfService";
 import { buildInvoiceFileName } from "../../utils/fileName";
 
@@ -31,6 +43,47 @@ export class GibDocumentService {
       .filter((doc: GibDocument) => {
         return Boolean(doc.ettn || doc.belgeNo);
       });
+  }
+
+  /**
+   * GİB'in 7 günlük sorgu sınırını aşmak için aralığı haftalık parçalara
+   * bölüp sırayla sorgular ve sonuçları birleştirir.
+   */
+  async getIssuedDocumentsInRange(
+    start: Date,
+    end: Date,
+    onProgress?: (progress: ChunkProgress) => void
+  ): Promise<ChunkedQueryResult> {
+    if (dayjs(start).isAfter(dayjs(end), "day")) {
+      throw new Error("Başlangıç tarihi bitiş tarihinden sonra olamaz.");
+    }
+
+    if (countDaysInclusive(start, end) > MAX_RANGE_DAYS) {
+      throw new Error(
+        `Tek seferde en fazla ${MAX_RANGE_DAYS} günlük aralık sorgulanabilir.`
+      );
+    }
+
+    return this.queryChunks(splitDateRange(start, end), onProgress);
+  }
+
+  /** Daha önce başarısız olan parçaları yeniden sorgular. */
+  async queryChunks(
+    chunks: DateChunk[],
+    onProgress?: (progress: ChunkProgress) => void
+  ): Promise<ChunkedQueryResult> {
+    return queryInChunks(
+      chunks,
+      (chunk) =>
+        this.getIssuedDocuments(
+          dayjs(chunk.start).format("DD/MM/YYYY"),
+          dayjs(chunk.end).format("DD/MM/YYYY")
+        ),
+      {
+        onProgress,
+        shouldAbort: (error) => error instanceof GibSessionExpiredError,
+      }
+    );
   }
 
   buildDownloadUrl(document: GibDocument): string {

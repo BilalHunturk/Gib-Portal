@@ -39,10 +39,53 @@ export const styles = StyleSheet.create({
     padding: 14,
     marginTop: 16,
   },
+  filterTitleRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 10,
+  },
   filterTitle: {
     fontSize: 16,
     fontWeight: "800",
-    marginBottom: 10,
+  },
+  chipRow: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  chip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: "#e8eef7",
+  },
+  chipText: {
+    color: "#1f6feb",
+    fontWeight: "700",
+    fontSize: 13,
+  },
+  warningCard: {
+    backgroundColor: "#fff8e6",
+    borderColor: "#f0d48a",
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 12,
+    gap: 8,
+  },
+  warningText: {
+    color: "#6b4e00",
+  },
+  warningButton: {
+    alignSelf: "flex-start",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    backgroundColor: "#f0d48a",
+  },
+  warningButtonText: {
+    color: "#4a3600",
+    fontWeight: "700",
   },
   dateRow: {
     flexDirection: "row",

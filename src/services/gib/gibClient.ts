@@ -1,6 +1,12 @@
 import axios from "axios";
 
 import { USE_TEST_ENV } from "../../config/env";
+import {
+  GibApiError,
+  GibSessionExpiredError,
+  extractGibErrorMessage,
+  isSessionExpiredMessage,
+} from "./gibErrors";
 
 export { USE_TEST_ENV };
 
@@ -26,6 +32,10 @@ function makeCallId() {
 
 export class GibClient {
   private token: string | null = null;
+  private reauthenticate: (() => Promise<boolean>) | null = null;
+  private reauthInFlight: Promise<boolean> | null = null;
+  private onSessionExpired: (() => void) | null = null;
+  private sessionExpiredNotified = false;
 
   getToken() {
     return this.token;
@@ -33,6 +43,7 @@ export class GibClient {
 
   setToken(token: string) {
     this.token = token;
+    this.sessionExpiredNotified = false;
   }
 
   clearToken() {
@@ -54,13 +65,56 @@ export class GibClient {
     });
   }
 
+  /**
+   * Oturum düştüğünde yeniden giriş yapmayı deneyen fonksiyon.
+   * true dönerse istek yeni token ile bir kez tekrarlanır.
+   */
+  setReauthenticator(fn: (() => Promise<boolean>) | null) {
+    this.reauthenticate = fn;
+  }
+
+  /** Yeniden giriş de başarısız olduğunda çağrılır (ör. giriş ekranına dön). */
+  setSessionExpiredHandler(fn: (() => void) | null) {
+    this.onSessionExpired = fn;
+  }
+
   async dispatch(
     cmd: string,
     pageName: string,
     payload: Record<string, any>
   ) {
+    try {
+      return await this.dispatchOnce(cmd, pageName, payload);
+    } catch (error) {
+      if (!(error instanceof GibSessionExpiredError)) {
+        throw error;
+      }
+
+      const renewed = await this.renewSession();
+
+      if (!renewed) {
+        this.notifySessionExpired();
+        throw error;
+      }
+
+      try {
+        return await this.dispatchOnce(cmd, pageName, payload);
+      } catch (retryError) {
+        if (retryError instanceof GibSessionExpiredError) {
+          this.notifySessionExpired();
+        }
+        throw retryError;
+      }
+    }
+  }
+
+  private async dispatchOnce(
+    cmd: string,
+    pageName: string,
+    payload: Record<string, any>
+  ) {
     if (!this.token) {
-      throw new Error("Token yok. Önce giriş yapılmalı.");
+      throw new GibSessionExpiredError("Oturum bulunamadı. Lütfen giriş yapın.");
     }
 
     const data = await this.postForm(
@@ -75,11 +129,46 @@ export class GibClient {
       30000
     );
 
-    if (data?.error) {
-      throw new Error(`GİB hata döndürdü: ${JSON.stringify(data.error)}`);
+    const errorMessage = extractGibErrorMessage(data);
+
+    if (errorMessage) {
+      if (isSessionExpiredMessage(errorMessage)) {
+        throw new GibSessionExpiredError(errorMessage, data);
+      }
+
+      throw new GibApiError(errorMessage, data);
     }
 
     return data;
+  }
+
+  /** Eşzamanlı istekler tek bir yeniden giriş denemesini paylaşır. */
+  private renewSession(): Promise<boolean> {
+    if (!this.reauthenticate) {
+      return Promise.resolve(false);
+    }
+
+    if (!this.reauthInFlight) {
+      this.reauthInFlight = this.reauthenticate()
+        .catch(() => false)
+        .finally(() => {
+          this.reauthInFlight = null;
+        });
+    }
+
+    return this.reauthInFlight;
+  }
+
+  /** Eşzamanlı başarısız istekler kullanıcıya tek bir kez bildirilir. */
+  private notifySessionExpired() {
+    this.clearToken();
+
+    if (this.sessionExpiredNotified) {
+      return;
+    }
+
+    this.sessionExpiredNotified = true;
+    this.onSessionExpired?.();
   }
 
   buildDownloadUrl(params: {

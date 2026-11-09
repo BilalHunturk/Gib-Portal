@@ -1,7 +1,10 @@
-import { Dispatch, SetStateAction, useState } from "react";
+import { useState } from "react";
 import { Alert } from "react-native";
 
-import { GibDocument } from "../../../models/gibDocument";
+import {
+  GibDocument,
+  createDraftDocumentRef,
+} from "../../../models/gibDocument";
 import { InvoiceDraftInput } from "../../../models/invoiceDraft";
 import { GibService } from "../../../services/gib";
 import { upsertBuyerFromInvoiceInput } from "../../../modules/buyers/buyerRepository";
@@ -17,7 +20,6 @@ type UseInvoiceDraftCreationResult = {
   resultText: string;
   createdDraftInput: InvoiceDraftInput | null;
   createdDocument: GibDocument | null;
-  setCreatedDocument: Dispatch<SetStateAction<GibDocument | null>>;
   createdMessage: string;
   isDraftReady: boolean;
   createDraft: () => Promise<void>;
@@ -59,12 +61,21 @@ export function useInvoiceDraftCreation({
       setCreatedDocument(null);
       setCreatedMessage("");
 
-      const input = buildInput();
-      const result = await gib.createInvoiceDraft(input);
+      const result = await gib.createInvoiceDraft(buildInput());
+      const input = result.input;
 
-      setResultText(JSON.stringify(result, null, 2));
+      setResultText(JSON.stringify(result.raw, null, 2));
       setCreatedDraftInput(input);
-      setCreatedDocument(null);
+      setCreatedDocument(
+        createDraftDocumentRef({
+          ettn: result.ettn,
+          tarih: input.tarih,
+          alici:
+            input.aliciUnvan ||
+            `${input.aliciAdi} ${input.aliciSoyadi}`.trim(),
+          aliciVknTckn: input.vknTckn,
+        })
+      );
 
       setCreatedMessage(
         "Fatura taslağı oluşturuldu. PDF görüntüleyebilir veya paylaşabilirsiniz."
@@ -90,7 +101,6 @@ export function useInvoiceDraftCreation({
     resultText,
     createdDraftInput,
     createdDocument,
-    setCreatedDocument,
     createdMessage,
     isDraftReady,
     createDraft,

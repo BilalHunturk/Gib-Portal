@@ -22,7 +22,13 @@ export class GibSessionExpiredError extends GibApiError {
  *   { error: "Hata metni" }
  */
 export function extractGibErrorMessage(data: any): string | null {
-  if (!data || data.error === undefined || data.error === null || data.error === "") {
+  if (!data || data.error === undefined || data.error === null) {
+    return null;
+  }
+
+  // GİB başarılı cevaplarda error: "0" (veya 0) gönderebiliyor; bu hata değil.
+  const errorCode = String(data.error).trim();
+  if (errorCode === "" || errorCode === "0") {
     return null;
   }
 

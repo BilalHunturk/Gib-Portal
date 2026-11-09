@@ -45,6 +45,12 @@ describe("extractGibErrorMessage", () => {
     expect(extractGibErrorMessage({ error: "1" })).toBe("GİB isteği başarısız oldu.");
   });
 
+  it('error "0" hata sayılmaz', () => {
+    expect(extractGibErrorMessage({ error: "0", data: { sonuc: "1" } })).toBeNull();
+    expect(extractGibErrorMessage({ error: 0 })).toBeNull();
+    expect(extractGibErrorMessage({ error: "" })).toBeNull();
+  });
+
   it("oturum mesajlarını tanır", () => {
     expect(isSessionExpiredMessage(SESSION_EXPIRED.messages[0].text)).toBe(true);
     expect(isSessionExpiredMessage("Alıcı VKN hatalı")).toBe(false);

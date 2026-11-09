@@ -3,7 +3,7 @@ jest.mock("axios", () => ({ __esModule: true, default: { post: jest.fn() } }));
 import { GibDocument } from "../../../models/gibDocument";
 import { GibClient } from "../gibClient";
 import { GibApiError, GibSessionExpiredError } from "../gibErrors";
-import { GibSignService, maskPhone } from "../gibSignService";
+import { GibSignService, maskPhone, toSignPayload } from "../gibSignService";
 import { toGibQueryDate } from "..";
 
 function doc(ettn: string, onayDurumu = "Onaylanmadı"): GibDocument {
@@ -65,7 +65,7 @@ describe("GibSignService.sendSmsCode", () => {
 
     expect(dispatch.mock.calls[0].slice(0, 2)).toEqual([
       "EARSIV_PORTAL_TELEFONNO_SORGULA",
-      "RG_BASITTASLAKLAR",
+      "RG_SMSONAY",
     ]);
     expect(dispatch.mock.calls[1]).toEqual([
       "EARSIV_PORTAL_SMSSIFRE_GONDER",
@@ -200,5 +200,36 @@ describe("GibService.approveWithSmsCode doğrulaması", () => {
 
     expect(result.outcome).toBe("unverified");
     expect(result.documents[0].onayDurumu).toBe("Onaylandı");
+  });
+});
+
+describe("f/fatura uyumu", () => {
+  const row = {
+    ettn: "a",
+    belgeNumarasi: "GIB2026000001715",
+    aliciVknTckn: "1111111111",
+    aliciUnvanAdSoyad: "TEST ALICI LTD ŞTİ",
+    belgeTarihi: "09-11-2026",
+    belgeTuru: "FATURA",
+    onayDurumu: "Onaylanmadı",
+  };
+
+  it("DATA'ya liste satırının tamamını koyar", async () => {
+    const { service, dispatch } = setup({ data: { sonuc: "1" } });
+
+    await service.signWithSmsCode("123456", "OID", [{ ...doc("a"), raw: row }]);
+
+    expect(dispatch.mock.calls[0][2].DATA).toEqual([row]);
+  });
+
+  it("satır yoksa veya başka belgeye aitse asgari biçime düşer", () => {
+    expect(toSignPayload(doc("a"))).toEqual({ belgeTuru: "FATURA", ettn: "a" });
+    expect(toSignPayload({ ...doc("b"), raw: row })).toEqual({ belgeTuru: "FATURA", ettn: "b" });
+  });
+
+  it("oid üst seviyede gelirse onu kullanır", async () => {
+    const { service } = setup({ data: { telefon: "5321234567" } }, { oid: "TOP-OID" });
+
+    await expect(service.sendSmsCode()).resolves.toMatchObject({ oid: "TOP-OID" });
   });
 });

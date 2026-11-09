@@ -24,6 +24,21 @@ export function maskPhone(phone: string): string {
 }
 
 /**
+ * İmzalanacak belgenin GİB'e gönderilecek hali. Canlı portalda doğrulanmış
+ * biçim (f/fatura) listeden gelen satırın tamamıdır; satır yoksa (ör. elle
+ * oluşturulmuş referans) asgari `{belgeTuru, ettn}` gönderilir.
+ */
+export function toSignPayload(doc: GibDocument): Record<string, unknown> {
+  const raw = doc.raw;
+
+  if (raw && typeof raw === "object" && !Array.isArray(raw) && raw.ettn === doc.ettn) {
+    return { ...raw };
+  }
+
+  return { belgeTuru: doc.belgeTuru || "FATURA", ettn: doc.ettn };
+}
+
+/**
  * e-Arşiv portalında taslak belgelerin SMS ile onaylanması (imzalanması).
  *
  * Akış: telefon sorgula -> SMS kodu gönder (oid döner) -> kod + oid + belgeler
@@ -35,7 +50,8 @@ export class GibSignService {
   async getPhoneNumber(): Promise<string | null> {
     const result = await this.client.dispatch(
       "EARSIV_PORTAL_TELEFONNO_SORGULA",
-      "RG_BASITTASLAKLAR",
+      // f/fatura'nın canlı portalda doğruladığı sayfa adı.
+      "RG_SMSONAY",
       {}
     );
 
@@ -73,7 +89,8 @@ Test ortamında SMS onayı desteklenmiyor olabilir; gerçek hesapla deneyin.`,
       { CEPTEL: phone, KCEPTEL: false, TIP: "" }
     );
 
-    const oid = result?.data?.oid;
+    // GİB oid'yi data içinde döndürür; üst seviye alan yedek olarak okunur.
+    const oid = result?.data?.oid ?? result?.oid;
 
     if (typeof oid !== "string" || !oid) {
       throw new GibApiError("SMS kodu gönderilemedi. Lütfen tekrar deneyin.", result);
@@ -107,10 +124,7 @@ Test ortamında SMS onayı desteklenmiyor olabilir; gerçek hesapla deneyin.`,
       "0lhozfib5410mp",
       "RG_SMSONAY",
       {
-        DATA: toSign.map((doc) => ({
-          belgeTuru: doc.belgeTuru || "FATURA",
-          ettn: doc.ettn,
-        })),
+        DATA: toSign.map(toSignPayload),
         SIFRE: cleanCode,
         OID: oid,
         OPR: 1,

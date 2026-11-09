@@ -4,6 +4,7 @@ import { Alert } from "react-native";
 import { GibDocument } from "../../../models/gibDocument";
 import { InvoiceDraftInput } from "../../../models/invoiceDraft";
 import { GibService } from "../../../services/gib";
+import { withTimeout } from "../../../utils/async";
 import { openPdfFile, sharePdfFile } from "../../../utils/pdfActions";
 import { useDraftDocumentFinder } from "./useDraftDocumentFinder";
 
@@ -16,26 +17,6 @@ type UseCreatedDraftPdfParams = {
   createdDocument: GibDocument | null;
   setCreatedDocument: Dispatch<SetStateAction<GibDocument | null>>;
 };
-
-function withTimeout<T>(
-  promise: Promise<T>,
-  ms: number,
-  message: string
-): Promise<T> {
-  let timeoutId: ReturnType<typeof setTimeout> | undefined;
-
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timeoutId = setTimeout(() => {
-      reject(new Error(message));
-    }, ms);
-  });
-
-  return Promise.race([promise, timeoutPromise]).finally(() => {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
-  });
-}
 
 export function useCreatedDraftPdf({
   gib,
@@ -81,7 +62,6 @@ export function useCreatedDraftPdf({
       let document = createdDocument;
 
       if (!document) {
-        console.log("PDF için oluşturulan taslak aranıyor...");
 
         document = await findCreatedDraftDocument(createdDraftInput);
 

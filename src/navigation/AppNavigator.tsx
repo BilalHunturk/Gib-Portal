@@ -6,7 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LoginScreen } from "../screens/LoginScreen";
 import { InvoiceListScreen } from "../screens/InvoiceListScreen";
 import { InvoiceDraftScreen } from "../screens/InvoiceDraftScreen";
-import { GibService } from "../services/gibService";
+import { GibService } from "../services/gib";
 
 export type RootStackParamList = {
   Login: undefined;

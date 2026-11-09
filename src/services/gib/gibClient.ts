@@ -1,6 +1,8 @@
 import axios from "axios";
 
-export const USE_TEST_ENV = true; // true yaparak test ortamına geçiş yapabilirsiniz. Test ortamında gerçek fatura sorgulaması yapılamaz, sadece giriş testi yapılabilir.
+import { USE_TEST_ENV } from "../../config/env";
+
+export { USE_TEST_ENV };
 
 export const BASE_URL = USE_TEST_ENV
   ? "https://earsivportaltest.efatura.gov.tr"

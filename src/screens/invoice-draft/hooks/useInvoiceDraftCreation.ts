@@ -60,12 +60,7 @@ export function useInvoiceDraftCreation({
       setCreatedMessage("");
 
       const input = buildInput();
-
-      console.log("FATURA TASLAK INPUT:", JSON.stringify(input, null, 2));
-
       const result = await gib.createInvoiceDraft(input);
-
-      console.log("FATURA TASLAK RESULT:", JSON.stringify(result, null, 2));
 
       setResultText(JSON.stringify(result, null, 2));
       setCreatedDraftInput(input);
@@ -76,12 +71,11 @@ export function useInvoiceDraftCreation({
       );
 
       Alert.alert("Başarılı", "Fatura taslağı oluşturuldu.");
-      // Save buyer info to local SQLite memory. Do not block success flow.
-      try {
-        upsertBuyerFromInvoiceInput(input).catch((e) => console.warn("buyer upsert failed", e));
-      } catch (e) {
-        console.warn("buyer upsert failed", e);
-      }
+
+      // Alıcıyı yerel hafızaya kaydet; başarı akışını bekletme/bozma.
+      upsertBuyerFromInvoiceInput(input).catch((e) =>
+        console.warn("buyer upsert failed", e)
+      );
     } catch (err: any) {
       const message = err?.message ?? "Fatura taslağı oluşturulamadı.";
       setResultText(message);

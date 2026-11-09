@@ -26,8 +26,6 @@ export class GibDocumentService {
 
     const rows: any[] = Array.isArray(result?.data) ? result.data : [];
 
-    console.log("GIB DOCUMENT RAW ROWS:", JSON.stringify(rows.slice(0, 5), null, 2));
-
     return rows
       .map(parseGibDocument)
       .filter((doc: GibDocument) => {

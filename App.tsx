@@ -4,7 +4,7 @@ import { View, ActivityIndicator, Text } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
 import { AppNavigator } from "./src/navigation/AppNavigator";
-import { GibService } from "./src/services/gibService";
+import { GibService } from "./src/services/gib";
 
 const REMEMBER_KEY = "gib_remember_me";
 const USERNAME_KEY = "gib_username";

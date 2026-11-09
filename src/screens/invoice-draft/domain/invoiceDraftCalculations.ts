@@ -1,12 +1,13 @@
 import { DraftLineForm, DraftLineTotal, DraftTotals } from "../types";
 import { calculateInvoiceLine, round2 } from "../../../models/invoiceDraft";
+import { formatTrMoney, parseTrNumber } from "../../../utils/money";
 
 export function createLine(): DraftLineForm {
   return {
     id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
-    malHizmet: "Hizmet Bedeli",
+    malHizmet: "",
     miktar: "1",
-    birimFiyat: "100",
+    birimFiyat: "",
     kdvOrani: "20",
     birim: "C62",
     vergiCesidi: " ",
@@ -15,14 +16,14 @@ export function createLine(): DraftLineForm {
   };
 }
 
+/** Türkçe yazılmış sayıyı okur ("1.250,50" -> 1250.5); geçersizse 0. */
 export function toNumber(value: string) {
-  const normalized = value.replace(",", ".").trim();
-  const parsed = Number(normalized);
-  return Number.isFinite(parsed) ? parsed : 0;
+  return parseTrNumber(value) ?? 0;
 }
 
+/** Ekranda gösterim: 1250.5 -> "1.250,50" */
 export function formatMoney(value: number) {
-  return value.toFixed(2);
+  return formatTrMoney(value);
 }
 
 export function calculateLineTotal(line: DraftLineForm): DraftLineTotal {

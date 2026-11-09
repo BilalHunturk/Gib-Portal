@@ -1,87 +1,106 @@
-import { InvoiceDraftFormSnapshot } from "../types";
-import { calculateLineTotal } from "./invoiceDraftCalculations";
+import { parseTrNumber } from "../../../utils/money";
+import { DraftLineForm, InvoiceDraftFormSnapshot } from "../types";
 
-export function validateInvoiceDraftForm(form: InvoiceDraftFormSnapshot) {
+/** Alan anahtarı -> hata mesajı. Kalem alanları `lineErrorKey` ile adlandırılır. */
+export type DraftFieldErrors = Record<string, string>;
+
+export function lineErrorKey(
+  lineId: string,
+  field: keyof Omit<DraftLineForm, "id">
+): string {
+  return `line.${lineId}.${field}`;
+}
+
+/**
+ * Formdaki tüm hataları alan bazında toplar. Sıra, ekrandaki sıradır;
+ * ilk hata kullanıcıya özet olarak gösterilir.
+ */
+export function collectInvoiceDraftErrors(
+  form: InvoiceDraftFormSnapshot
+): DraftFieldErrors {
+  const errors: DraftFieldErrors = {};
   const cleanVknTckn = form.vknTckn.trim();
 
   if (!cleanVknTckn) {
-    return "VKN/TCKN giriniz.";
+    errors.vknTckn = form.buyerType === "corporate" ? "VKN giriniz." : "TCKN giriniz.";
+  } else if (!/^\d+$/.test(cleanVknTckn)) {
+    errors.vknTckn = "Sadece rakam giriniz.";
+  } else if (form.buyerType === "corporate" && cleanVknTckn.length !== 10) {
+    errors.vknTckn = "Kurumsal alıcı için VKN 10 haneli olmalıdır.";
+  } else if (form.buyerType === "person" && cleanVknTckn.length !== 11) {
+    errors.vknTckn = "Şahıs alıcı için TCKN 11 haneli olmalıdır.";
   }
 
   if (form.buyerType === "corporate") {
-    if (cleanVknTckn.length !== 10) {
-      return "Kurumsal alıcı için VKN 10 haneli olmalıdır.";
-    }
-
     if (!form.aliciUnvan.trim()) {
-      return "Alıcı unvanı giriniz.";
+      errors.aliciUnvan = "Alıcı unvanı giriniz.";
     }
-  }
-
-  if (form.buyerType === "person") {
-    if (cleanVknTckn.length !== 11) {
-      return "Şahıs alıcı için TCKN 11 haneli olmalıdır.";
-    }
-
+  } else {
     if (!form.aliciAdi.trim()) {
-      return "Alıcı adı giriniz.";
+      errors.aliciAdi = "Alıcı adı giriniz.";
     }
-
     if (!form.aliciSoyadi.trim()) {
-      return "Alıcı soyadı giriniz.";
+      errors.aliciSoyadi = "Alıcı soyadı giriniz.";
     }
   }
 
   if (!form.vergiDairesi.trim()) {
-    return "Vergi dairesi giriniz.";
+    errors.vergiDairesi = "Vergi dairesi giriniz.";
   }
 
   if (!form.adres.trim()) {
-    return "Adres giriniz.";
+    errors.adres = "Adres giriniz.";
   }
 
   if (!form.mahalleSemtIlce.trim()) {
-    return "Mahalle / Semt / İlçe bilgisi giriniz.";
+    errors.mahalleSemtIlce = "Mahalle / Semt / İlçe bilgisi giriniz.";
   }
 
   if (!form.sehir.trim()) {
-    return "Şehir giriniz.";
+    errors.sehir = "Şehir giriniz.";
   }
 
   if (form.lines.length === 0) {
-    return "En az bir mal/hizmet kalemi ekleyiniz.";
+    errors.lines = "En az bir mal/hizmet kalemi ekleyiniz.";
   }
 
-  for (let index = 0; index < form.lines.length; index += 1) {
-    const line = form.lines[index];
+  form.lines.forEach((line, index) => {
     const lineNo = index + 1;
-    const lineTotal = calculateLineTotal(line);
+    const key = (field: keyof Omit<DraftLineForm, "id">) => lineErrorKey(line.id, field);
 
     if (!line.malHizmet.trim()) {
-      return `${lineNo}. kalemde mal/hizmet adı giriniz.`;
+      errors[key("malHizmet")] = `${lineNo}. kalemde mal/hizmet adı giriniz.`;
     }
 
-    if (lineTotal.miktar <= 0) {
-      return `${lineNo}. kalemde miktar 0'dan büyük olmalıdır.`;
+    const miktar = parseTrNumber(line.miktar);
+    if (miktar === null || miktar <= 0) {
+      errors[key("miktar")] = `${lineNo}. kalemde miktar 0'dan büyük olmalıdır.`;
     }
 
-    if (lineTotal.birimFiyat <= 0) {
-      return `${lineNo}. kalemde birim fiyat 0'dan büyük olmalıdır.`;
+    const birimFiyat = parseTrNumber(line.birimFiyat);
+    if (birimFiyat === null || birimFiyat <= 0) {
+      errors[key("birimFiyat")] = `${lineNo}. kalemde birim fiyat 0'dan büyük olmalıdır.`;
     }
 
-    if (lineTotal.kdvOrani < 0) {
-      return `${lineNo}. kalemde KDV oranı negatif olamaz.`;
+    const kdvOrani = parseTrNumber(line.kdvOrani);
+    if (kdvOrani === null || kdvOrani < 0 || kdvOrani > 100) {
+      errors[key("kdvOrani")] = `${lineNo}. kalemde KDV oranı 0–100 arasında olmalıdır.`;
     }
 
-    const iskontoOrani = Number(line.iskontoOrani.replace(",", ".").trim());
-    if (!Number.isFinite(iskontoOrani) || iskontoOrani < 0) {
-      return `${lineNo}. kalemde iskonto/artırım oranı geçerli olmalıdır.`;
+    const iskontoOrani = line.iskontoOrani.trim() ? parseTrNumber(line.iskontoOrani) : 0;
+    if (iskontoOrani === null || iskontoOrani < 0) {
+      errors[key("iskontoOrani")] = `${lineNo}. kalemde iskonto/artırım oranı geçerli olmalıdır.`;
+    } else if (line.iskontoArttm === "İskonto" && iskontoOrani > 100) {
+      errors[key("iskontoOrani")] = `${lineNo}. kalemde iskonto oranı %100'den büyük olamaz.`;
     }
+  });
 
-    if (line.iskontoArttm === "İskonto" && iskontoOrani > 100) {
-      return `${lineNo}. kalemde iskonto oranı %100'den büyük olamaz.`;
-    }
-  }
+  return errors;
+}
 
-  return "";
+/** İlk hatanın mesajı; hata yoksa boş string. */
+export function validateInvoiceDraftForm(form: InvoiceDraftFormSnapshot) {
+  const errors = collectInvoiceDraftErrors(form);
+  const first = Object.values(errors)[0];
+  return first ?? "";
 }

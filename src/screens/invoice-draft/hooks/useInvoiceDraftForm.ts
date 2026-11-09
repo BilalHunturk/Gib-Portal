@@ -12,20 +12,23 @@ import {
   createLine,
 } from "../domain/invoiceDraftCalculations";
 import { buildInvoiceDraftInput } from "../domain/invoiceDraftBuilder";
-import { validateInvoiceDraftForm } from "../domain/invoiceDraftValidation";
+import {
+  DraftFieldErrors,
+  collectInvoiceDraftErrors,
+} from "../domain/invoiceDraftValidation";
 
 export function useInvoiceDraftForm() {
   const [buyerType, setBuyerType] = useState<BuyerType>("person");
 
-  const [vknTckn, setVknTckn] = useState("1111111111");
-  const [aliciUnvan, setAliciUnvan] = useState("TEST ALICI LTD ŞTİ");
+  const [vknTckn, setVknTckn] = useState("");
+  const [aliciUnvan, setAliciUnvan] = useState("");
   const [aliciAdi, setAliciAdi] = useState("");
   const [aliciSoyadi, setAliciSoyadi] = useState("");
-  const [vergiDairesi, setVergiDairesi] = useState("TEST VERGİ DAİRESİ");
+  const [vergiDairesi, setVergiDairesi] = useState("");
 
-  const [adres, setAdres] = useState("Test Mahallesi Test Caddesi No:1");
-  const [mahalleSemtIlce, setMahalleSemtIlce] = useState("YeniKara");
-  const [sehir, setSehir] = useState("İzmir");
+  const [adres, setAdres] = useState("");
+  const [mahalleSemtIlce, setMahalleSemtIlce] = useState("");
+  const [sehir, setSehir] = useState("");
   const [ulke, setUlke] = useState("Türkiye");
 
   const [showDetailedAddress, setShowDetailedAddress] = useState(false);
@@ -58,6 +61,9 @@ export function useInvoiceDraftForm() {
   const [websitesi, setWebsitesi] = useState("");
 
   const totals = calculateDraftTotals(lines);
+
+  // Hatalar ilk "Taslak Oluştur" denemesinden sonra gösterilir, sonra canlı güncellenir.
+  const [showErrors, setShowErrors] = useState(false);
 
   function updateLine(
     id: string,
@@ -151,8 +157,24 @@ export function useInvoiceDraftForm() {
     };
   }
 
+  const fieldErrors: DraftFieldErrors = showErrors
+    ? collectInvoiceDraftErrors(getFormSnapshot())
+    : {};
+
+  /** Hata yoksa boş string; varsa kullanıcıya gösterilecek özet. */
   function validateForm() {
-    return validateInvoiceDraftForm(getFormSnapshot());
+    const errors = Object.values(collectInvoiceDraftErrors(getFormSnapshot()));
+    setShowErrors(true);
+
+    if (errors.length === 0) {
+      return "";
+    }
+
+    return errors.length === 1
+      ? errors[0]
+      : `${errors[0]}
+
+Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın.`;
   }
 
   function buildCurrentInvoiceInput(): InvoiceDraftInput {
@@ -162,6 +184,7 @@ export function useInvoiceDraftForm() {
   function resetFormAfterSuccess() {
     setLines([createLine()]);
     setNote("");
+    setShowErrors(false);
   }
 
   return {
@@ -238,6 +261,7 @@ export function useInvoiceDraftForm() {
     setWebsitesi,
 
     getFormSnapshot,
+    fieldErrors,
     validateForm,
     buildCurrentInvoiceInput,
     resetFormAfterSuccess,

@@ -1,9 +1,14 @@
-import React, { useRef, useState, useEffect } from "react";
-import { Pressable, Text, TextInput, View, FlatList } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { FlatList, Pressable, Text, TextInput, View } from "react-native";
 
+import { Field, SegmentedControl } from "../../../ui";
+import type { BuyerType } from "../types";
 import type { InvoiceDraftFormController } from "../hooks/useInvoiceDraftForm";
 import { useBuyerMemory } from "../hooks/useBuyerMemory";
 import { styles } from "../styles";
+
+/** e-Arşivde TCKN'si bilinmeyen nihai tüketiciler için kullanılan değer. */
+const UNKNOWN_TCKN = "11111111111";
 
 type Props = {
   form: InvoiceDraftFormController;
@@ -15,20 +20,20 @@ export function BuyerCard({ form, loading }: Props) {
     recentBuyers,
     searchQuery,
     setSearchQuery,
-    loading: buyersLoading,
     searchBuyerList,
     selectBuyer,
-    refreshBuyers,
   } = useBuyerMemory();
 
-  const [showCompactSearch, setShowCompactSearch] = useState(false);
-  const compactSearchRef = useRef<TextInput | null>(null);
+  const [showSearch, setShowSearch] = useState(false);
+  const searchRef = useRef<TextInput | null>(null);
+  const errors = form.fieldErrors;
+  const isCorporate = form.buyerType === "corporate";
 
   useEffect(() => {
-    if (showCompactSearch) {
-      setTimeout(() => compactSearchRef.current?.focus(), 80);
+    if (showSearch) {
+      setTimeout(() => searchRef.current?.focus(), 80);
     }
-  }, [showCompactSearch]);
+  }, [showSearch]);
 
   function applyBuyerToForm(buyer: any) {
     form.setBuyerType(buyer.type === "corporate" ? "corporate" : "person");
@@ -45,138 +50,144 @@ export function BuyerCard({ form, loading }: Props) {
     form.setEposta(buyer.eposta || "");
     form.setWebsitesi(buyer.websitesi || "");
   }
+
+  function changeBuyerType(type: BuyerType) {
+    if (type === form.buyerType) {
+      return;
+    }
+
+    form.setBuyerType(type);
+
+    // Diğer tipe ait numara uzunluğu uymaz; kullanıcı yeniden girsin.
+    const expectedLength = type === "corporate" ? 10 : 11;
+    if (form.vknTckn.trim().length !== expectedLength) {
+      form.setVknTckn("");
+    }
+
+    if (type === "corporate") {
+      form.setAliciAdi("");
+      form.setAliciSoyadi("");
+    } else {
+      form.setAliciUnvan("");
+    }
+  }
+
   return (
     <View style={styles.card}>
-      <Text style={styles.cardTitle}>Alıcı Bilgileri</Text>
+      <Text style={styles.cardTitle}>Alıcı</Text>
 
-      <View style={styles.buyerTypeRow}>
-        <Pressable
-          style={[
-            styles.buyerTypeButton,
-            form.buyerType === "person" && styles.buyerTypeButtonActive,
-          ]}
-          onPress={() => {
-            form.setBuyerType("person");
-            form.setVknTckn("11111111111");
-            form.setAliciUnvan("");
-          }}
-          disabled={loading}
-        >
-          <Text
-            style={[
-              styles.buyerTypeText,
-              form.buyerType === "person" && styles.buyerTypeTextActive,
-            ]}
-          >
-            Şahıs
-          </Text>
-        </Pressable>
-
-        <Pressable
-          style={[
-            styles.buyerTypeButton,
-            form.buyerType === "corporate" && styles.buyerTypeButtonActive,
-          ]}
-          onPress={() => {
-            form.setBuyerType("corporate");
-            form.setVknTckn("1111111111");
-            form.setAliciAdi("");
-            form.setAliciSoyadi("");
-          }}
-          disabled={loading}
-        >
-          <Text
-            style={[
-              styles.buyerTypeText,
-              form.buyerType === "corporate" && styles.buyerTypeTextActive,
-            ]}
-          >
-            Kurumsal
-          </Text>
-        </Pressable>
-      </View>
-
-      <View style={{ marginTop: 10 }}>
-        <View style={styles.cardHeaderRow}>
-          <Text style={styles.cardTitle}>Son Kullanılan Alıcılar</Text>
-          <Pressable
-            style={styles.addSmallButton}
-            onPress={() => setShowCompactSearch((s) => !s)}
-          >
-            <Text style={styles.addSmallButtonText}>Ara</Text>
-          </Pressable>
-        </View>
-
-        {showCompactSearch && (
-          <TextInput
-            ref={compactSearchRef}
-            style={[styles.input, styles.compactSearchInput]}
-            placeholder="VKN/TCKN veya unvan ara"
-            value={searchQuery}
-            onChangeText={(t) => {
-              setSearchQuery(t);
-              searchBuyerList(t);
-            }}
-          />
-        )}
-
-        <FlatList
-          horizontal
-          data={recentBuyers}
-          keyExtractor={(item) => item.id}
-          showsHorizontalScrollIndicator={false}
-          renderItem={({ item }) => (
-            <Pressable
-              style={styles.buyerChip}
-              onPress={() => {
-                selectBuyer(item, applyBuyerToForm);
-              }}
-            >
-              <Text style={styles.buyerChipText}>{item.displayName}</Text>
-            </Pressable>
-          )}
-        />
-      </View>
-
-      <TextInput
-        style={styles.input}
-        placeholder={form.buyerType === "corporate" ? "VKN" : "TCKN"}
-        value={form.vknTckn}
-        onChangeText={form.setVknTckn}
-        keyboardType="number-pad"
-        maxLength={form.buyerType === "corporate" ? 10 : 11}
+      <SegmentedControl<BuyerType>
+        options={[
+          { value: "person", label: "Şahıs" },
+          { value: "corporate", label: "Kurumsal" },
+        ]}
+        value={form.buyerType}
+        onChange={changeBuyerType}
+        disabled={loading}
       />
 
-      {form.buyerType === "corporate" ? (
-        <TextInput
-          style={styles.input}
-          placeholder="Alıcı Unvan"
+      {recentBuyers.length > 0 || showSearch ? (
+        <View style={styles.recentBuyers}>
+          <View style={styles.cardHeaderRow}>
+            <Text style={styles.sectionLabel}>Son kullanılan alıcılar</Text>
+            <Pressable
+              style={styles.addSmallButton}
+              onPress={() => setShowSearch((value) => !value)}
+              hitSlop={8}
+            >
+              <Text style={styles.addSmallButtonText}>{showSearch ? "Kapat" : "Ara"}</Text>
+            </Pressable>
+          </View>
+
+          {showSearch ? (
+            <TextInput
+              ref={searchRef}
+              style={[styles.input, styles.compactSearchInput]}
+              placeholder="VKN/TCKN veya unvan ara"
+              value={searchQuery}
+              onChangeText={(text) => {
+                setSearchQuery(text);
+                searchBuyerList(text);
+              }}
+            />
+          ) : null}
+
+          <FlatList
+            horizontal
+            data={recentBuyers}
+            keyExtractor={(item) => item.id}
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            renderItem={({ item }) => (
+              <Pressable
+                style={styles.buyerChip}
+                onPress={() => selectBuyer(item, applyBuyerToForm)}
+                disabled={loading}
+              >
+                <Text style={styles.buyerChipText}>{item.displayName}</Text>
+              </Pressable>
+            )}
+          />
+        </View>
+      ) : null}
+
+      <Field
+        label={isCorporate ? "VKN" : "TCKN"}
+        value={form.vknTckn}
+        onChangeText={(text) => form.setVknTckn(text.replace(/\D/g, ""))}
+        keyboardType="number-pad"
+        maxLength={isCorporate ? 10 : 11}
+        placeholder={isCorporate ? "10 haneli vergi kimlik no" : "11 haneli TC kimlik no"}
+        error={errors.vknTckn}
+        editable={!loading}
+      />
+
+      {!isCorporate && form.vknTckn !== UNKNOWN_TCKN ? (
+        <Pressable
+          onPress={() => form.setVknTckn(UNKNOWN_TCKN)}
+          disabled={loading}
+          hitSlop={8}
+        >
+          <Text style={styles.inlineLink}>TCKN bilinmiyor (nihai tüketici)</Text>
+        </Pressable>
+      ) : null}
+
+      {isCorporate ? (
+        <Field
+          label="Unvan"
           value={form.aliciUnvan}
           onChangeText={form.setAliciUnvan}
+          error={errors.aliciUnvan}
+          editable={!loading}
+          autoCapitalize="characters"
         />
       ) : (
-        <>
-          <TextInput
-            style={styles.input}
-            placeholder="Alıcı Adı"
+        <View style={styles.lineInputRow}>
+          <Field
+            label="Ad"
             value={form.aliciAdi}
             onChangeText={form.setAliciAdi}
+            error={errors.aliciAdi}
+            containerStyle={styles.lineInput}
+            editable={!loading}
           />
-
-          <TextInput
-            style={styles.input}
-            placeholder="Alıcı Soyadı"
+          <Field
+            label="Soyad"
             value={form.aliciSoyadi}
             onChangeText={form.setAliciSoyadi}
+            error={errors.aliciSoyadi}
+            containerStyle={styles.lineInput}
+            editable={!loading}
           />
-        </>
+        </View>
       )}
 
-      <TextInput
-        style={styles.input}
-        placeholder="Vergi Dairesi"
+      <Field
+        label="Vergi dairesi"
         value={form.vergiDairesi}
         onChangeText={form.setVergiDairesi}
+        error={errors.vergiDairesi}
+        editable={!loading}
       />
     </View>
   );

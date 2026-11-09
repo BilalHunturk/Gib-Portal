@@ -84,12 +84,12 @@ export function InvoiceDraftScreen({ gib, onBack }: Props) {
         <DraftHeader loading={loading} onBack={onBack} />
 
         <BuyerCard form={form} loading={loading} />
-        <LineItemsCard form={form} loading={loading} />
         <AddressCard form={form} />
+        <LineItemsCard form={form} loading={loading} />
         <TotalsCard totals={form.totals} />
         <NoteCard form={form} />
-        <TechnicalDetails resultText={resultText} />
         <AdvancedFieldsCard form={form} />
+        {__DEV__ ? <TechnicalDetails resultText={resultText} /> : null}
         <DraftSuccessCard
           message={createdMessage}
           isPdfBusy={isPdfBusy}

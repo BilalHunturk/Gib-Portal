@@ -1,12 +1,17 @@
 import { StyleSheet } from "react-native";
 
+import { colors, radius, spacing, touchTarget, typography } from "../../ui/theme";
+
 export const styles = StyleSheet.create({
   selectButton: {
+    minHeight: touchTarget,
+    justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 10,
-    padding: 12,
-    backgroundColor: "#fff",
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.surface,
   },
   selectLabel: {
     color: "#777",
@@ -94,21 +99,20 @@ export const styles = StyleSheet.create({
     fontWeight: "700",
   },
   card: {
-    backgroundColor: "#fff",
-    borderRadius: 14,
-    padding: 14,
-    marginTop: 14,
-    gap: 10,
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: "#e9ecf0",
+    padding: spacing.lg,
+    marginTop: spacing.md,
+    gap: spacing.md,
   },
   cardHeaderRow: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
   },
-  cardTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-  },
+  cardTitle: typography.title,
   input: {
     borderWidth: 1,
     borderColor: "#ddd",
@@ -124,16 +128,57 @@ export const styles = StyleSheet.create({
   },
   lineCard: {
     borderWidth: 1,
-    borderColor: "#e5e5e5",
-    borderRadius: 12,
-    padding: 12,
-    backgroundColor: "#fafafa",
-    gap: 10,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    padding: spacing.md,
+    backgroundColor: colors.surface,
+    gap: spacing.md,
+  },
+  lineCardError: {
+    borderColor: colors.danger,
   },
   lineHeader: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 44,
+  },
+  lineHeaderText: {
+    flex: 1,
+    gap: 2,
+  },
+  lineSubtitle: {
+    ...typography.hint,
+    color: colors.textMuted,
+  },
+  lineAmount: {
+    fontWeight: "800",
+    color: colors.text,
+  },
+  lineBody: {
+    gap: spacing.md,
+  },
+  selectField: {
+    gap: spacing.xs + 2,
+  },
+  selectFieldLabel: typography.label,
+  errorText: typography.error,
+  inlineLink: {
+    color: colors.primary,
+    fontWeight: "700",
+    fontSize: 13,
+  },
+  recentBuyers: {
+    gap: spacing.sm,
+  },
+  summaryRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
+  },
+  totalDivider: {
+    height: 1,
+    backgroundColor: colors.border,
   },
   lineHeaderRow: {
     flexDirection: "row",
@@ -142,9 +187,9 @@ export const styles = StyleSheet.create({
     gap: 10,
   },
   lineHeaderIcon: {
-    color: "#555",
-    fontSize: 16,
-    marginLeft: 8,
+    color: colors.textMuted,
+    fontSize: 18,
+    width: 16,
   },
   lineAccordionSummary: {
     borderRadius: 10,
@@ -187,7 +232,7 @@ export const styles = StyleSheet.create({
   },
   lineTitle: {
     fontWeight: "800",
-    color: "#333",
+    color: colors.text,
   },
   lineInputRow: {
     flexDirection: "row",
@@ -197,10 +242,10 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   lineSummary: {
-    backgroundColor: "#fff",
-    borderRadius: 10,
-    padding: 10,
-    gap: 4,
+    backgroundColor: colors.surfaceMuted,
+    borderRadius: radius.sm,
+    padding: spacing.md,
+    gap: spacing.xs,
   },
   lineSummaryText: {
     color: "#555",

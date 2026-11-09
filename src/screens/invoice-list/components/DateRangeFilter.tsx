@@ -4,6 +4,7 @@ import { Pressable, Text, View } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 
 import { ChunkProgress } from "../../../services/gib";
+import { Button } from "../../../ui";
 import { styles } from "../styles";
 
 const MONTH_SHORTCUTS = [
@@ -35,24 +36,26 @@ export function DateRangeFilter({
   const [showStartPicker, setShowStartPicker] = useState(false);
   const [showEndPicker, setShowEndPicker] = useState(false);
 
+  const buttonTitle =
+    loading && progress && progress.total > 1
+      ? `Listeleniyor (${progress.completed}/${progress.total} hafta)`
+      : "Faturaları listele";
+
   return (
     <>
       <View style={styles.filterCard}>
-        <View style={styles.filterTitleRow}>
-          <Text style={styles.filterTitle}>Tarih Aralığı</Text>
-
-          <View style={styles.chipRow}>
-            {MONTH_SHORTCUTS.map((shortcut) => (
-              <Pressable
-                key={shortcut.offset}
-                style={[styles.chip, loading && styles.disabledButton]}
-                onPress={() => onSelectMonth(shortcut.offset)}
-                disabled={loading}
-              >
-                <Text style={styles.chipText}>{shortcut.label}</Text>
-              </Pressable>
-            ))}
-          </View>
+        <View style={styles.chipRow}>
+          {MONTH_SHORTCUTS.map((shortcut) => (
+            <Pressable
+              key={shortcut.offset}
+              style={[styles.chip, loading && styles.disabledButton]}
+              onPress={() => onSelectMonth(shortcut.offset)}
+              disabled={loading}
+              accessibilityRole="button"
+            >
+              <Text style={styles.chipText}>{shortcut.label}</Text>
+            </Pressable>
+          ))}
         </View>
 
         <View style={styles.dateRow}>
@@ -60,38 +63,31 @@ export function DateRangeFilter({
             style={styles.dateButton}
             onPress={() => setShowStartPicker(true)}
             disabled={loading}
+            accessibilityRole="button"
+            accessibilityLabel="Başlangıç tarihini seç"
           >
             <Text style={styles.dateLabel}>Başlangıç</Text>
-            <Text style={styles.dateValue}>
-              {dayjs(startDate).format("DD/MM/YYYY")}
-            </Text>
+            <Text style={styles.dateValue}>{dayjs(startDate).format("DD.MM.YYYY")}</Text>
           </Pressable>
 
           <Pressable
             style={styles.dateButton}
             onPress={() => setShowEndPicker(true)}
             disabled={loading}
+            accessibilityRole="button"
+            accessibilityLabel="Bitiş tarihini seç"
           >
             <Text style={styles.dateLabel}>Bitiş</Text>
-            <Text style={styles.dateValue}>
-              {dayjs(endDate).format("DD/MM/YYYY")}
-            </Text>
+            <Text style={styles.dateValue}>{dayjs(endDate).format("DD.MM.YYYY")}</Text>
           </Pressable>
         </View>
 
-        <Pressable
-          style={[styles.refreshButton, loading && styles.disabledButton]}
+        <Button
+          title={buttonTitle}
           onPress={onRefresh}
+          loading={loading && !(progress && progress.total > 1)}
           disabled={loading}
-        >
-          <Text style={styles.refreshButtonText}>
-            {loading
-              ? progress && progress.total > 1
-                ? `Listeleniyor (${progress.completed}/${progress.total} hafta)`
-                : "Listeleniyor..."
-              : "Faturaları Listele"}
-          </Text>
-        </Pressable>
+        />
       </View>
 
       {showStartPicker ? (
@@ -99,11 +95,12 @@ export function DateRangeFilter({
           value={startDate}
           mode="date"
           display="default"
+          maximumDate={endDate}
           onChange={(_, selectedDate) => {
+            setShowStartPicker(false);
             if (selectedDate) {
               onStartDateChange(selectedDate);
             }
-            setShowStartPicker(false);
           }}
         />
       ) : null}
@@ -113,11 +110,13 @@ export function DateRangeFilter({
           value={endDate}
           mode="date"
           display="default"
+          minimumDate={startDate}
+          maximumDate={new Date()}
           onChange={(_, selectedDate) => {
+            setShowEndPicker(false);
             if (selectedDate) {
               onEndDateChange(selectedDate);
             }
-            setShowEndPicker(false);
           }}
         />
       ) : null}

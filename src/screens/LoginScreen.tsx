@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -11,7 +12,9 @@ import {
   View,
 } from "react-native";
 import * as SecureStore from "expo-secure-store";
+
 import { GibService } from "../services/gib";
+import { Button, EnvBadge, Field, colors, radius, spacing, typography } from "../ui";
 
 const REMEMBER_KEY = "gib_remember_me";
 const USERNAME_KEY = "gib_username";
@@ -26,14 +29,20 @@ type Props = {
 export function LoginScreen({ gib, onLoggedIn, autoLoginFailed }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const passwordRef = useRef<TextInput | null>(null);
+
+  useEffect(() => {
+    // "Beni hatırla" açıksa (çıkış sonrası dahil) kayıtlı bilgileri forma getir.
+    loadSavedCredentialsForDisplay();
+  }, []);
 
   useEffect(() => {
     if (autoLoginFailed) {
       setError("Otomatik giriş başarısız. Lütfen tekrar deneyin.");
-      loadSavedCredentialsForDisplay();
     }
   }, [autoLoginFailed]);
 
@@ -48,7 +57,7 @@ export function LoginScreen({ gib, onLoggedIn, autoLoginFailed }: Props) {
         setPassword(savedPassword ?? "");
       }
     } catch {
-      // Ignore errors
+      // Kayıtlı bilgi okunamazsa kullanıcı elle girer.
     }
   }
 
@@ -84,128 +93,171 @@ export function LoginScreen({ gib, onLoggedIn, autoLoginFailed }: Props) {
     }
   }
 
-
-
   return (
     <KeyboardAvoidingView
-      style={styles.container}
+      style={styles.flex}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      <View style={styles.card}>
-        <Text style={styles.title}>GİB Fatura Mobil</Text>
-        <Text style={styles.subtitle}>
-          GİB e-Arşiv Portal kullanıcı bilgilerinizle giriş yapın.
-        </Text>
-
-        <TextInput
-          style={styles.input}
-          placeholder="GİB Kullanıcı Kodu"
-          placeholderTextColor="#999"
-          value={username}
-          onChangeText={setUsername}
-          autoCapitalize="none"
-        />
-
-        <TextInput
-          style={styles.input}
-          placeholder="Parola"
-          placeholderTextColor="#999"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry={true}
-          autoCapitalize="none"
-        />
-
-        <View style={styles.rememberRow}>
-          <View>
-            <Text style={styles.rememberTitle}>Beni hatırla</Text>
-            <Text style={styles.rememberNote}>
-              Bilgiler cihazda güvenli alanda saklanır.
-            </Text>
-          </View>
-
-          <Switch value={rememberMe} onValueChange={setRememberMe} />
+      <ScrollView
+        contentContainerStyle={styles.container}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.brand}>
+          <Image source={require("../../assets/icon.png")} style={styles.logo} />
+          <Text style={styles.title}>GİB Fatura</Text>
+          <Text style={styles.subtitle}>
+            e-Arşiv faturalarınızı cepten kesin, PDF olarak paylaşın ve SMS ile onaylayın.
+          </Text>
+          <EnvBadge style={styles.centered} />
         </View>
 
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <View style={styles.card}>
+          <Field
+            label="Kullanıcı kodu"
+            placeholder="e-Arşiv portal kullanıcı kodunuz"
+            value={username}
+            onChangeText={setUsername}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="username"
+            textContentType="username"
+            returnKeyType="next"
+            onSubmitEditing={() => passwordRef.current?.focus()}
+            editable={!loading}
+          />
 
-        <Pressable
-          style={[styles.button, loading && styles.buttonDisabled]}
-          onPress={handleLogin}
-          disabled={loading}
-        >
-          {loading ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>Giriş Yap</Text>
-          )}
-        </Pressable>
-      </View>
+          <Field
+            ref={passwordRef}
+            label="Parola"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete="password"
+            textContentType="password"
+            returnKeyType="go"
+            onSubmitEditing={handleLogin}
+            editable={!loading}
+            rightAccessory={
+              <Pressable
+                onPress={() => setShowPassword((value) => !value)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? "Parolayı gizle" : "Parolayı göster"}
+              >
+                <Text style={styles.toggle}>{showPassword ? "Gizle" : "Göster"}</Text>
+              </Pressable>
+            }
+          />
+
+          <View style={styles.rememberRow}>
+            <View style={styles.rememberText}>
+              <Text style={styles.rememberTitle}>Beni hatırla</Text>
+              <Text style={styles.rememberNote}>
+                Bilgiler bu cihazın güvenli alanında saklanır.
+              </Text>
+            </View>
+            <Switch
+              value={rememberMe}
+              onValueChange={setRememberMe}
+              disabled={loading}
+              trackColor={{ true: colors.primary, false: colors.borderStrong }}
+              thumbColor={colors.surface}
+            />
+          </View>
+
+          {error ? (
+            <View style={styles.errorBox} accessibilityLiveRegion="polite">
+              <Text style={styles.errorText}>{error}</Text>
+            </View>
+          ) : null}
+
+          <Button title="Giriş yap" onPress={handleLogin} loading={loading} />
+        </View>
+
+        <Text style={styles.footer}>
+          Bilgileriniz yalnızca GİB e-Arşiv portalına gönderilir.
+        </Text>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  flex: {
     flex: 1,
-    backgroundColor: "#f4f6f8",
-    justifyContent: "center",
-    padding: 20,
+    backgroundColor: colors.background,
   },
-  card: {
-    backgroundColor: "#fff",
-    borderRadius: 16,
-    padding: 20,
-    gap: 12,
+  container: {
+    flexGrow: 1,
+    justifyContent: "center",
+    padding: spacing.xl - 4,
+    gap: spacing.xl,
+  },
+  brand: {
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  logo: {
+    width: 72,
+    height: 72,
+    borderRadius: radius.lg + 2,
+    marginBottom: spacing.xs,
   },
   title: {
-    fontSize: 24,
-    fontWeight: "700",
+    fontSize: 28,
+    fontWeight: "800",
+    color: colors.text,
   },
   subtitle: {
-    color: "#666",
-    marginBottom: 8,
+    ...typography.body,
+    color: colors.textMuted,
+    textAlign: "center",
+    maxWidth: 320,
+    lineHeight: 21,
   },
-  input: {
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    borderColor: "#ddd",
-    borderRadius: 10,
-    padding: 14,
-    fontSize: 16,
-    backgroundColor: "#fff",
-    color: "#000",
+    borderColor: "#e9ecf0",
+    padding: spacing.lg + 4,
+    gap: spacing.lg,
+  },
+  centered: {
+    alignSelf: "center",
+  },
+  toggle: {
+    color: colors.primary,
+    fontWeight: "700",
   },
   rememberRow: {
-    marginTop: 4,
-    paddingVertical: 4,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: spacing.md,
+  },
+  rememberText: {
+    flex: 1,
+    gap: 2,
   },
   rememberTitle: {
     fontWeight: "700",
+    color: colors.text,
   },
-  rememberNote: {
-    color: "#777",
-    fontSize: 12,
-    marginTop: 2,
+  rememberNote: typography.hint,
+  errorBox: {
+    backgroundColor: colors.dangerSoft,
+    borderRadius: radius.sm,
+    padding: spacing.md,
   },
-  error: {
-    color: "#b00020",
+  errorText: {
+    color: colors.danger,
+    fontWeight: "600",
   },
-  button: {
-    backgroundColor: "#1f6feb",
-    borderRadius: 10,
-    padding: 14,
-    alignItems: "center",
-    marginTop: 4,
-  },
-  buttonDisabled: {
-    opacity: 0.7,
-  },
-  buttonText: {
-    color: "#fff",
-    fontWeight: "700",
-    fontSize: 16,
+  footer: {
+    ...typography.hint,
+    textAlign: "center",
   },
 });

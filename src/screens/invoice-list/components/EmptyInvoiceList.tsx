@@ -1,23 +1,29 @@
-import { Text } from "react-native";
+import { Text, View } from "react-native";
 
 import { styles } from "../styles";
 
 type EmptyInvoiceListProps = {
   loading: boolean;
   error: string;
-  documentCount: number;
+  /** Aralıkta hiç belge var mı (filtre öncesi)? */
+  hasAnyDocument: boolean;
 };
 
-export function EmptyInvoiceList({
-  loading,
-  error,
-  documentCount,
-}: EmptyInvoiceListProps) {
-  if (loading || error || documentCount > 0) {
+export function EmptyInvoiceList({ loading, error, hasAnyDocument }: EmptyInvoiceListProps) {
+  if (loading || error) {
     return null;
   }
 
   return (
-    <Text style={styles.empty}>Seçilen tarih aralığında belge bulunamadı.</Text>
+    <View style={styles.empty}>
+      <Text style={styles.emptyTitle}>
+        {hasAnyDocument ? "Eşleşen fatura yok" : "Bu aralıkta fatura yok"}
+      </Text>
+      <Text style={styles.emptyText}>
+        {hasAnyDocument
+          ? "Aramayı veya durum filtresini değiştirin."
+          : "Farklı bir tarih aralığı seçin ya da yeni bir fatura yazın."}
+      </Text>
+    </View>
   );
 }

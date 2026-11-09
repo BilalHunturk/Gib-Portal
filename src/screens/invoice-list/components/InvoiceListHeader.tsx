@@ -1,44 +1,33 @@
 import { Pressable, Text, View } from "react-native";
 
+import { EnvBadge } from "../../../ui";
 import { styles } from "../styles";
 
 type InvoiceListHeaderProps = {
+  /** Ör. "1–9 Kasım 2026 · 23 belge" */
+  summary: string;
   onLogout: () => void;
-  onCreateDraft?: () => void;
   disabled?: boolean;
 };
 
-export function InvoiceListHeader({
-  onLogout,
-  onCreateDraft,
-  disabled,
-}: InvoiceListHeaderProps) {
+export function InvoiceListHeader({ summary, onLogout, disabled }: InvoiceListHeaderProps) {
   return (
     <View style={styles.header}>
-      <View>
+      <View style={styles.headerText}>
         <Text style={styles.title}>Faturalar</Text>
-        <Text style={styles.subtitle}>Seçilen tarih aralığındaki belgeler</Text>
+        <Text style={styles.subtitle}>{summary}</Text>
+        <EnvBadge />
       </View>
 
-      <View style={styles.headerActions}>
-        {onCreateDraft ? (
-          <Pressable
-            style={[styles.smallButton, disabled && styles.disabledButton]}
-            onPress={onCreateDraft}
-            disabled={disabled}
-          >
-            <Text style={styles.smallButtonText}>Fatura Yaz</Text>
-          </Pressable>
-        ) : null}
-
-        <Pressable
-          style={[styles.smallButton, disabled && styles.disabledButton]}
-          onPress={onLogout}
-          disabled={disabled}
-        >
-          <Text style={styles.smallButtonText}>Çıkış</Text>
-        </Pressable>
-      </View>
+      <Pressable
+        onPress={onLogout}
+        disabled={disabled}
+        hitSlop={12}
+        accessibilityRole="button"
+        style={disabled && styles.disabledButton}
+      >
+        <Text style={styles.logoutText}>Çıkış</Text>
+      </Pressable>
     </View>
   );
 }

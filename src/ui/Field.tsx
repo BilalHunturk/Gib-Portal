@@ -1,4 +1,4 @@
-import React, { forwardRef } from "react";
+import React, { ReactNode, forwardRef } from "react";
 import {
   StyleProp,
   StyleSheet,
@@ -20,10 +20,12 @@ type Props = TextInputProps & {
   /** Etiketin yanına eklenecek küçük metin, ör. "(zorunlu değil)". */
   optional?: boolean;
   containerStyle?: StyleProp<ViewStyle>;
+  /** Girdinin sağına yerleşen öğe, ör. parola göster/gizle. */
+  rightAccessory?: ReactNode;
 };
 
 export const Field = forwardRef<TextInput, Props>(function Field(
-  { label, error, hint, optional, containerStyle, style, multiline, ...inputProps },
+  { label, error, hint, optional, containerStyle, rightAccessory, style, multiline, ...inputProps },
   ref
 ) {
   return (
@@ -33,19 +35,23 @@ export const Field = forwardRef<TextInput, Props>(function Field(
         {optional ? <Text style={styles.optional}> (isteğe bağlı)</Text> : null}
       </Text>
 
-      <TextInput
-        ref={ref}
-        placeholderTextColor={colors.textSubtle}
-        multiline={multiline}
-        style={[
-          styles.input,
-          multiline && styles.multiline,
-          error ? styles.inputError : null,
-          style,
-        ]}
-        accessibilityLabel={label}
-        {...inputProps}
-      />
+      <View style={styles.inputRow}>
+        <TextInput
+          ref={ref}
+          placeholderTextColor={colors.textSubtle}
+          multiline={multiline}
+          style={[
+            styles.input,
+            multiline && styles.multiline,
+            error ? styles.inputError : null,
+            rightAccessory ? styles.inputWithAccessory : null,
+            style,
+          ]}
+          accessibilityLabel={label}
+          {...inputProps}
+        />
+        {rightAccessory ? <View style={styles.accessory}>{rightAccessory}</View> : null}
+      </View>
 
       {error ? (
         <Text style={styles.error}>{error}</Text>
@@ -64,6 +70,16 @@ const styles = StyleSheet.create({
   optional: {
     ...typography.hint,
     fontWeight: "400",
+  },
+  inputRow: {
+    justifyContent: "center",
+  },
+  inputWithAccessory: {
+    paddingRight: 72,
+  },
+  accessory: {
+    position: "absolute",
+    right: spacing.sm,
   },
   input: {
     minHeight: touchTarget,

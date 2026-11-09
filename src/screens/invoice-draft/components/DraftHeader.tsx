@@ -1,6 +1,7 @@
 import React from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { EnvBadge } from "../../../ui";
 import { styles } from "../styles";
 
 type Props = {
@@ -24,9 +25,7 @@ export function DraftHeader({ loading, onBack }: Props) {
         <Text style={styles.subtitle}>Taslak oluşturun, ardından SMS ile onaylayın.</Text>
       </View>
 
-      <View style={styles.testBadge}>
-        <Text style={styles.testBadgeText}>TEST</Text>
-      </View>
+      <EnvBadge />
     </View>
   );
 }

@@ -91,21 +91,6 @@ export function useCreatedDraftPdf({
           );
         }
 
-        console.log(
-          "PDF için eşleşen taslak bulundu:",
-          JSON.stringify(
-            {
-              belgeNo: document.belgeNo,
-              ettn: document.ettn,
-              alici: document.alici,
-              tarih: document.tarih,
-              onayDurumu: document.onayDurumu,
-            },
-            null,
-            2
-          )
-        );
-
         setCreatedDocument(document);
       }
 

@@ -72,6 +72,15 @@ export function validateInvoiceDraftForm(form: InvoiceDraftFormSnapshot) {
     if (lineTotal.kdvOrani < 0) {
       return `${lineNo}. kalemde KDV oranı negatif olamaz.`;
     }
+
+    const iskontoOrani = Number(line.iskontoOrani.replace(",", ".").trim());
+    if (!Number.isFinite(iskontoOrani) || iskontoOrani < 0) {
+      return `${lineNo}. kalemde iskonto/artırım oranı geçerli olmalıdır.`;
+    }
+
+    if (line.iskontoArttm === "İskonto" && iskontoOrani > 100) {
+      return `${lineNo}. kalemde iskonto oranı %100'den büyük olamaz.`;
+    }
   }
 
   return "";

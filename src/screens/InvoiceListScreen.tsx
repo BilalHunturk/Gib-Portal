@@ -1,7 +1,14 @@
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import dayjs from "dayjs";
 import React, { useEffect } from "react";
-import { ActivityIndicator, Alert, FlatList, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  RefreshControl,
+  Text,
+  View,
+} from "react-native";
 
 import { GibService } from "../services/gib";
 import {
@@ -83,6 +90,9 @@ export function InvoiceListScreen({
         data={list.documents}
         keyExtractor={(item, index) => item.ettn || item.belgeNo || String(index)}
         contentContainerStyle={{ paddingBottom: 24 }}
+        refreshControl={
+          <RefreshControl refreshing={list.loading} onRefresh={list.loadDocuments} />
+        }
         renderItem={({ item }) => (
           <InvoiceCard
             document={item}

@@ -4,6 +4,7 @@ import { Alert } from "react-native";
 import { GibDocument } from "../../../models/gibDocument";
 import { InvoiceDraftInput } from "../../../models/invoiceDraft";
 import { GibService } from "../../../services/gib";
+import { upsertBuyerFromInvoiceInput } from "../../../modules/buyers/buyerRepository";
 
 type UseInvoiceDraftCreationParams = {
   gib: GibService;
@@ -75,6 +76,12 @@ export function useInvoiceDraftCreation({
       );
 
       Alert.alert("Başarılı", "Fatura taslağı oluşturuldu.");
+      // Save buyer info to local SQLite memory. Do not block success flow.
+      try {
+        upsertBuyerFromInvoiceInput(input).catch((e) => console.warn("buyer upsert failed", e));
+      } catch (e) {
+        console.warn("buyer upsert failed", e);
+      }
     } catch (err: any) {
       const message = err?.message ?? "Fatura taslağı oluşturulamadı.";
       setResultText(message);

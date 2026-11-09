@@ -52,7 +52,7 @@ export type InvoiceDraftInput = {
   lines: InvoiceDraftLineInput[];
 };
 
-function round2(value: number) {
+export function round2(value: number) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
@@ -61,7 +61,27 @@ function safeNumber(value: number) {
   return round2(value);
 }
 
-function calculateLine(line: InvoiceDraftLineInput) {
+export type CalculatedInvoiceLine = {
+  malHizmet: string;
+  miktar: number;
+  birim: string;
+  birimFiyat: number;
+  fiyat: number;
+  iskontoArttm: "İskonto" | "Artırım";
+  iskontoOrani: number;
+  iskontoTutari: number;
+  iskontoNedeni: string;
+  malHizmetTutari: number;
+  kdvOrani: number;
+  kdvTutari: number;
+  vergininKdvTutari: number;
+  ozelMatrahTutari: number;
+  vergiCesidi: string;
+};
+
+export function calculateInvoiceLine(
+  line: InvoiceDraftLineInput
+): CalculatedInvoiceLine {
   const miktar = safeNumber(line.miktar || 0);
   const birimFiyat = safeNumber(line.birimFiyat || 0);
   const kdvOrani = safeNumber(line.kdvOrani || 0);
@@ -106,7 +126,7 @@ function calculateLine(line: InvoiceDraftLineInput) {
 }
 
 export function buildInvoicePayload(input: InvoiceDraftInput) {
-  const malHizmetTable = input.lines.map(calculateLine);
+  const malHizmetTable = input.lines.map(calculateInvoiceLine);
 
   const malhizmetToplamTutari = safeNumber(
     malHizmetTable.reduce((sum, item) => sum + item.fiyat, 0)
@@ -120,7 +140,13 @@ export function buildInvoicePayload(input: InvoiceDraftInput) {
     malHizmetTable.reduce((sum, item) => sum + item.kdvTutari, 0)
   );
 
-  const toplamIskonto = 0;
+  const toplamIskonto = safeNumber(
+    malHizmetTable.reduce(
+      (sum, item) =>
+        item.iskontoArttm === "İskonto" ? sum + item.iskontoTutari : sum,
+      0
+    )
+  );
   const vergilerToplami = hesaplanankdv;
   const vergilerDahilToplamTutar = safeNumber(matrah + vergilerToplami);
   const odenecekTutar = vergilerDahilToplamTutar;

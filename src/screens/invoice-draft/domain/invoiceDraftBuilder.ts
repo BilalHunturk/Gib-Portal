@@ -58,6 +58,8 @@ export function buildInvoiceDraftInput(
         kdvOrani: lineTotal.kdvOrani,
         birim: line.birim || "C62",
         vergiCesidi: line.vergiCesidi || " ",
+        iskontoArttm: line.iskontoArttm,
+        iskontoOrani: toNumber(line.iskontoOrani),
       };
     }),
   };

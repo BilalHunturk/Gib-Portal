@@ -135,6 +135,56 @@ export const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
   },
+  lineHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 10,
+  },
+  lineHeaderIcon: {
+    color: "#555",
+    fontSize: 16,
+    marginLeft: 8,
+  },
+  lineAccordionSummary: {
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#e5e5e5",
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    backgroundColor: "#fff",
+    marginTop: 8,
+  },
+  lineAccordionSummaryText: {
+    color: "#333",
+    fontSize: 14,
+  },
+  lineAdjustment: {
+    gap: 8,
+  },
+  searchInput: {
+    marginTop: 8,
+    marginBottom: 8,
+  },
+  compactSearchInput: {
+    marginTop: 8,
+    marginBottom: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    fontSize: 13,
+    borderRadius: 8,
+  },
+  buyerChip: {
+    backgroundColor: "#eef6ff",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 18,
+    marginRight: 8,
+  },
+  buyerChipText: {
+    color: "#1f6feb",
+    fontWeight: "700",
+  },
   lineTitle: {
     fontWeight: "800",
     color: "#333",

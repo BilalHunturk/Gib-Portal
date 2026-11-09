@@ -40,3 +40,49 @@ Basit dashboard: seçilen dönem için toplam KDV, toplam tutar, fatura sayısı
 Çoklu firma/kullanıcı desteği: mükellefler birden fazla firma için giriş yapıyorsa, hızlı hesap değiştirme.
 Taslak şablonları: sık kullanılan alıcı/kalem bilgilerini şablon olarak kaydetme.
 Google Drive fikrin (steps.txt'de) iyi ama iOS/Android ortak "appDataFolder" yaklaşımı doğru — bunu asıl kimlik doğrulama akışına (Apple Sign-In zorunluluğu: Google girişi sunuyorsan Apple'da "Sign in with Apple" seçeneğini de sunman gerekebilir, App Store kuralı) dikkat ederek kurgula.
+
+
+13.09.2026
+Bence doğru yaklaşım: şu an uygulamayı özellik bombardımanına tutmadan, “güvenilir ve kullanımı kolay mobil fatura aracı” gibi hissettirmek daha değerli.
+bu dosyadaki sırayı da mantıklı buluyorum: önce UI ve mimari temizlik, ardından SMS onayı, sonra iOS ve bulut yedekleme. 
+Google Drive yedeğini ilk Play Store sürümüne koymak zorunda değilsin; OAuth, veri senkronizasyonu ve gizlilik tarafında 
+ayrı bir ürün parçasına dönüşebilir.
+Ben tasarım yönünü şöyle kurardım:
+Ekran	Ana amaç	Tasarım yaklaşımı
+Giriş	Güven oluşturmak	Temiz logo/başlık, az metin, tek güçlü “Giriş Yap” aksiyonu
+Fatura listesi	Mevcut faturayı hızlı bulmak	Tarih filtresi, sade kartlar, belirgin “Yeni Fatura” butonu
+Fatura oluşturma	Hatasız ve hızlı veri girmek	Bölümlere ayrılmış, açılır kartlar, sabit altta toplam ve ana aksiyon
+Başarı/PDF	İşin bittiğini açık göstermek	Başarı durumu, “PDF Görüntüle”, “Paylaş”, “Yeni Fatura”
+
+
+Fatura oluşturma ekranında özellikle şu prensipler iyi çalışır:
+- İlk bakışta yalnızca zorunlu bilgiler görünmeli: alıcı, kalem, tutar.
+- Adres detayı, iskonto, ileri fatura alanları gibi bilgiler açılır bölümlerde kalmalı.
+- Her kartın tek bir amacı olmalı.
+- Kullanıcı her an ne kadar ödeyeceğini, hangi adımda olduğunu ve taslağın henüz onaylanmadığını görmeli.
+- Alttaki ana buton tek ve net kalmalı: Taslak Oluştur.
+- “TEST” bilgisi görünür olabilir ama ürün hissini bozmayan küçük bir ortam etiketi olmalı.
+Görsel dil için modern ama kurumsal bir yön öneririm:
+- Açık, hafif gri arka plan; beyaz kartlar.
+- Tek ana renk: mevcut mavi kullanılabilir, daha sakin tonlarda.
+- 8 px tabanlı boşluk sistemi: 8 / 12 / 16 / 24.
+- Kart köşeleri yaklaşık 14–16 px; ince, düşük kontrastlı sınırlar.
+- Büyük ve net başlıklar; açıklama metinleri kısa.
+- İkonları yalnızca anlam kattığı yerlerde kullanmak.
+- Form alanlarında placeholder yerine mümkünse kalıcı etiket kullanmak; kullanıcı yazarken alanın ne olduğunu kaybetmez.
+- Tüm dokunulabilir alanları rahat hedef boyutunda tutmak.
+Şu anki en yüksek tasarım getirili düzenleme sırası bence:
+1. Giriş ekranını ürün kimliği olan modern bir ekrana dönüştürmek.
+2. Fatura listesini daha güçlü bir ana ekran yapmak: başlık, dönem seçimi, fatura kartları ve belirgin yeni-fatura aksiyonu.
+3. Fatura yazma ekranını “progressive disclosure” mantığıyla sadeleştirmek: zorunlular açık, ayrıntılar kapalı.
+4. Ortak bir tasarım sistemi çıkarmak: renkler, tipografi, kart, input, buton, boşluk.
+5. Başarı, yükleme, boş durum ve hata ekranlarını aynı görsel dilde düzenlemek.
+Müşteri testi için de gerçek GİB bağlantısına geçmeden önce küçük bir görev senaryosu hazırlamanı öneririm:
+- Giriş yap
+- Tarih aralığından faturayı bul
+- PDF aç/paylaş
+- Yeni taslak oluştur
+- Alıcıyı tekrar kullan
+- İskontolu bir satır ekle
+Kullanıcıya “zorlandığın yer neresi?” yerine ekrana bakarak bu görevleri yaptırmak daha faydalı geri bildirim verir. Özellikle taslak oluşturma ekranında hangi alanların anlaşılmadığı hemen ortaya çıkar.
+Bir sonraki mantıklı iş, önce tüm uygulama için küçük bir tasarım sistemi belirlemek; sonra ekranları tek tek bu sistemle yeniden düzenlemek.

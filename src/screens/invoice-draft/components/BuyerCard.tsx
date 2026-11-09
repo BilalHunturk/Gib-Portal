@@ -1,7 +1,8 @@
-import React from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import React, { useRef, useState, useEffect } from "react";
+import { Pressable, Text, TextInput, View, FlatList } from "react-native";
 
 import type { InvoiceDraftFormController } from "../hooks/useInvoiceDraftForm";
+import { useBuyerMemory } from "../hooks/useBuyerMemory";
 import { styles } from "../styles";
 
 type Props = {
@@ -10,6 +11,40 @@ type Props = {
 };
 
 export function BuyerCard({ form, loading }: Props) {
+  const {
+    recentBuyers,
+    searchQuery,
+    setSearchQuery,
+    loading: buyersLoading,
+    searchBuyerList,
+    selectBuyer,
+    refreshBuyers,
+  } = useBuyerMemory();
+
+  const [showCompactSearch, setShowCompactSearch] = useState(false);
+  const compactSearchRef = useRef<TextInput | null>(null);
+
+  useEffect(() => {
+    if (showCompactSearch) {
+      setTimeout(() => compactSearchRef.current?.focus(), 80);
+    }
+  }, [showCompactSearch]);
+
+  function applyBuyerToForm(buyer: any) {
+    form.setBuyerType(buyer.type === "corporate" ? "corporate" : "person");
+    form.setVknTckn(buyer.vknTckn || "");
+    form.setAliciUnvan(buyer.aliciUnvan || "");
+    form.setAliciAdi(buyer.aliciAdi || "");
+    form.setAliciSoyadi(buyer.aliciSoyadi || "");
+    form.setVergiDairesi(buyer.vergiDairesi || "");
+    form.setAdres(buyer.adres || "");
+    form.setMahalleSemtIlce(buyer.mahalleSemtIlce || "");
+    form.setSehir(buyer.sehir || "");
+    form.setUlke(buyer.ulke || "");
+    form.setTel(buyer.tel || "");
+    form.setEposta(buyer.eposta || "");
+    form.setWebsitesi(buyer.websitesi || "");
+  }
   return (
     <View style={styles.card}>
       <Text style={styles.cardTitle}>Alıcı Bilgileri</Text>
@@ -59,6 +94,48 @@ export function BuyerCard({ form, loading }: Props) {
             Kurumsal
           </Text>
         </Pressable>
+      </View>
+
+      <View style={{ marginTop: 10 }}>
+        <View style={styles.cardHeaderRow}>
+          <Text style={styles.cardTitle}>Son Kullanılan Alıcılar</Text>
+          <Pressable
+            style={styles.addSmallButton}
+            onPress={() => setShowCompactSearch((s) => !s)}
+          >
+            <Text style={styles.addSmallButtonText}>Ara</Text>
+          </Pressable>
+        </View>
+
+        {showCompactSearch && (
+          <TextInput
+            ref={compactSearchRef}
+            style={[styles.input, styles.compactSearchInput]}
+            placeholder="VKN/TCKN veya unvan ara"
+            value={searchQuery}
+            onChangeText={(t) => {
+              setSearchQuery(t);
+              searchBuyerList(t);
+            }}
+          />
+        )}
+
+        <FlatList
+          horizontal
+          data={recentBuyers}
+          keyExtractor={(item) => item.id}
+          showsHorizontalScrollIndicator={false}
+          renderItem={({ item }) => (
+            <Pressable
+              style={styles.buyerChip}
+              onPress={() => {
+                selectBuyer(item, applyBuyerToForm);
+              }}
+            >
+              <Text style={styles.buyerChipText}>{item.displayName}</Text>
+            </Pressable>
+          )}
+        />
       </View>
 
       <TextInput

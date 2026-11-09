@@ -15,6 +15,7 @@
     "expo-print": "~56.0.3",
     "expo-secure-store": "~56.0.4",
     "expo-sharing": "~56.0.15",
+    "expo-sqlite": "~56.0.5",
     "expo-status-bar": "~56.0.4",
     "jszip": "^3.10.1",
     "qrcode": "^1.5.4",

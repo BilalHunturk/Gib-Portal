@@ -8,6 +8,8 @@ export type DraftLineForm = {
   kdvOrani: string;
   birim: string;
   vergiCesidi: string;
+  iskontoArttm: "İskonto" | "Artırım";
+  iskontoOrani: string;
 };
 
 export type DraftLineTotal = {
@@ -15,12 +17,17 @@ export type DraftLineTotal = {
   birimFiyat: number;
   kdvOrani: number;
   araToplam: number;
+  iskontoTutari: number;
+  matrah: number;
   kdvTutari: number;
   genelToplam: number;
 };
 
 export type DraftTotals = {
   araToplam: number;
+  toplamIskonto: number;
+  toplamArtirim: number;
+  matrah: number;
   kdvTutari: number;
   genelToplam: number;
 };

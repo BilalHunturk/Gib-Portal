@@ -162,28 +162,6 @@ export function useDraftDocumentFinder(gib: GibService) {
 
             return b.docNumber - a.docNumber;
           });
-
-        console.log(
-          "CREATED DRAFT MATCH ATTEMPT:",
-          attempt,
-          JSON.stringify(
-            scored.slice(0, 10).map((item) => ({
-              score: item.score,
-              reasons: item.reasons,
-              belgeNo: item.belgeNo,
-              docNumber: item.docNumber,
-              docDate: item.docDate,
-              docVknTckn: item.docVknTckn,
-              docBuyer: item.docBuyer,
-              docType: item.docType,
-              approval: item.approval,
-              ettn: item.doc.ettn,
-            })),
-            null,
-            2
-          )
-        );
-
         const best = scored[0];
 
         if (best && best.score >= 80) {

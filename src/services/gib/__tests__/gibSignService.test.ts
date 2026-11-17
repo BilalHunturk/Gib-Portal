@@ -233,3 +233,13 @@ describe("f/fatura uyumu", () => {
     await expect(service.sendSmsCode()).resolves.toMatchObject({ oid: "TOP-OID" });
   });
 });
+
+describe("SMS kodu biçimi", () => {
+  it("harf içeren kodu büyük/küçük harfi koruyarak gönderir", async () => {
+    const { service, dispatch } = setup({ data: { sonuc: "1" } });
+
+    await service.signWithSmsCode(" aB3 xY9 ", "OID", [doc("a")]);
+
+    expect(dispatch.mock.calls[0][2].SIFRE).toBe("aB3xY9");
+  });
+});

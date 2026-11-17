@@ -112,18 +112,24 @@ export function SmsApprovalModal({
           {approval.step === "code" ? (
             <>
               <Text style={styles.hint}>
-                Kod {approval.maskedPhone} numarasına gönderildi.
+                Kod {approval.maskedPhone} numarasına gönderildi. Kodu SMS'te
+                göründüğü gibi, büyük/küçük harfe dikkat ederek girin.
               </Text>
 
               <TextInput
                 style={styles.codeInput}
                 value={approval.code}
-                onChangeText={(text) => approval.setCode(text.replace(/\D/g, ""))}
+                // GİB kodu harf de içerebiliyor; sadece boşlukları atıyoruz.
+                onChangeText={(text) => approval.setCode(text.replace(/\s+/g, ""))}
                 placeholder="SMS kodu"
-                keyboardType="number-pad"
+                // Android'de öneri/otomatik düzeltme göstermeyen harf+rakam klavyesi.
+                keyboardType={Platform.OS === "android" ? "visible-password" : "default"}
+                autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={false}
                 textContentType="oneTimeCode"
                 autoComplete="sms-otp"
-                maxLength={8}
+                maxLength={12}
                 autoFocus
                 editable={!approval.busy}
                 onSubmitEditing={approval.approve}

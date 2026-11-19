@@ -122,13 +122,17 @@ export function SmsApprovalModal({
                 // GİB kodu harf de içerebiliyor; sadece boşlukları atıyoruz.
                 onChangeText={(text) => approval.setCode(text.replace(/\s+/g, ""))}
                 placeholder="SMS kodu"
-                // Android'de öneri/otomatik düzeltme göstermeyen harf+rakam klavyesi.
-                keyboardType={Platform.OS === "android" ? "visible-password" : "default"}
+                // Normal harf klavyesi. "visible-password" kullanmıyoruz: React Native
+                // Android'de bu değerle metin sınıfını düşürüyor (inputType sınıfı 0) ve
+                // bazı klavyeler (ör. Samsung) sadece rakam gösteriyor.
+                keyboardType="default"
                 autoCapitalize="none"
                 autoCorrect={false}
                 spellCheck={false}
                 textContentType="oneTimeCode"
-                autoComplete="sms-otp"
+                // Android'de OTP ipucu bazı klavyeleri rakam düzenine geçirebiliyor.
+                autoComplete={Platform.OS === "ios" ? "one-time-code" : "off"}
+                importantForAutofill="no"
                 maxLength={12}
                 autoFocus
                 editable={!approval.busy}

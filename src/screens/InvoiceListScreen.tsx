@@ -36,9 +36,10 @@ type Props = {
   gib: GibService;
   onLogout: () => void;
   onCreateDraft?: () => void;
+  onOpenTreatments?: () => void;
 };
 
-export function InvoiceListScreen({ gib, onLogout, onCreateDraft }: Props) {
+export function InvoiceListScreen({ gib, onLogout, onCreateDraft, onOpenTreatments }: Props) {
   const insets = useSafeAreaInsets();
   const list = useInvoiceList({ gib });
   const pdfActions = useInvoiceListPdfActions({ gib, loading: list.loading });
@@ -173,6 +174,7 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft }: Props) {
       <InvoiceListHeader
         summary={summary}
         onLogout={handleLogout}
+        onOpenTreatments={onOpenTreatments}
         disabled={list.loading || pdfActions.isBusy}
       />
 

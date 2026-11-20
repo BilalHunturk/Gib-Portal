@@ -10,6 +10,7 @@ import { GibService } from "../services/gib";
 import { FirmProfileScreen } from "../screens/treatment/FirmProfileScreen";
 import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
 import { TreatmentSignScreen } from "../screens/treatment/TreatmentSignScreen";
+import { TreatmentArchiveScreen } from "../screens/treatment/TreatmentArchiveScreen";
 import { searchBuyers } from "../modules/buyers/buyerRepository";
 import { linkInvoice } from "../modules/treatment/formRules";
 import { InvoicePrefill, buildInvoicePrefill } from "../modules/treatment/invoicePrefill";
@@ -23,6 +24,7 @@ export type RootStackParamList = {
   FirmProfile: undefined;
   TreatmentForm: { formId?: string } | undefined;
   TreatmentSign: { formId: string };
+  TreatmentArchive: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -80,6 +82,7 @@ export function AppNavigator({
           InvoiceDraft: "draft",
           FirmProfile: "firm-profile",
           TreatmentForm: "treatment-form",
+          TreatmentArchive: "treatments",
         },
       },
     }),
@@ -119,6 +122,7 @@ export function AppNavigator({
                       onLogout();
                     }}
                     onCreateDraft={() => navigation.navigate("InvoiceDraft")}
+                    onOpenTreatments={() => navigation.navigate("TreatmentArchive")}
                   />
                 )}
               </Stack.Screen>
@@ -134,6 +138,23 @@ export function AppNavigator({
                         linkInvoiceToForm(formId, doc.ettn, doc.belgeNo, birimFiyat);
                       }
                     }}
+                  />
+                )}
+              </Stack.Screen>
+              <Stack.Screen name="TreatmentArchive">
+                {({ navigation }) => (
+                  <TreatmentArchiveScreen
+                    onBack={() => navigation.goBack()}
+                    onNewForm={() => navigation.navigate("TreatmentForm")}
+                    onEditDraft={(formId) => navigation.navigate("TreatmentForm", { formId })}
+                    onOpenSigned={(formId) => navigation.navigate("TreatmentSign", { formId })}
+                    onCutInvoice={async (formId) => {
+                      const prefill = await prefillFromForm(formId);
+                      if (prefill) {
+                        navigation.navigate("InvoiceDraft", { prefill, formId });
+                      }
+                    }}
+                    onOpenProfile={() => navigation.navigate("FirmProfile")}
                   />
                 )}
               </Stack.Screen>

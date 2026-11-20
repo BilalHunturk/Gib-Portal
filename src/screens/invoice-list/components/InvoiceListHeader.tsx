@@ -1,16 +1,18 @@
 import { Pressable, Text, View } from "react-native";
 
-import { EnvBadge } from "../../../ui";
+import { EnvBadge, spacing } from "../../../ui";
 import { styles } from "../styles";
 
 type InvoiceListHeaderProps = {
   /** Ör. "1–9 Kasım 2026 · 23 belge" */
   summary: string;
   onLogout: () => void;
+  /** İlaçlama formları arşivini açar. */
+  onOpenTreatments?: () => void;
   disabled?: boolean;
 };
 
-export function InvoiceListHeader({ summary, onLogout, disabled }: InvoiceListHeaderProps) {
+export function InvoiceListHeader({ summary, onLogout, onOpenTreatments, disabled }: InvoiceListHeaderProps) {
   return (
     <View style={styles.header}>
       <View style={styles.headerText}>
@@ -19,15 +21,22 @@ export function InvoiceListHeader({ summary, onLogout, disabled }: InvoiceListHe
         <EnvBadge />
       </View>
 
-      <Pressable
-        onPress={onLogout}
-        disabled={disabled}
-        hitSlop={12}
-        accessibilityRole="button"
-        style={disabled && styles.disabledButton}
-      >
-        <Text style={styles.logoutText}>Çıkış</Text>
-      </Pressable>
+      <View style={{ alignItems: "flex-end", gap: spacing.md }}>
+        <Pressable
+          onPress={onLogout}
+          disabled={disabled}
+          hitSlop={12}
+          accessibilityRole="button"
+          style={disabled && styles.disabledButton}
+        >
+          <Text style={styles.logoutText}>Çıkış</Text>
+        </Pressable>
+        {onOpenTreatments ? (
+          <Pressable onPress={onOpenTreatments} hitSlop={12} accessibilityRole="button">
+            <Text style={styles.logoutText}>İlaçlama formları</Text>
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }

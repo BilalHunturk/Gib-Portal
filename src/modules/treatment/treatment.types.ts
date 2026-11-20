@@ -22,8 +22,6 @@ export type FirmProfile = {
   izinTarihi: string;
   izinSayisi: string;
   ekipSorumlusu: string;
-  /** Formun üst kısmı (logo, unvan, Bakanlık amblemi, EK-1); matbu formdan kırpılmış görsel. */
-  antetPng?: string;
   /** Kaşe görseli (data URL). */
   stampPng?: string;
   /** Ekip sorumlusunun kayıtlı imzası (data URL). */

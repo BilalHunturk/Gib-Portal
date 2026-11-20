@@ -1,3 +1,4 @@
+import { ANTET_JPEG } from "../antetImage";
 import { buildTreatmentFormHtml, UZEM_NOTE } from "../formHtml";
 import type { FirmProfile, TreatmentForm } from "../treatment.types";
 
@@ -65,7 +66,6 @@ describe("buildTreatmentFormHtml", () => {
     const html = buildTreatmentFormHtml(signedForm(), profile());
 
     for (const text of [
-      "EK-1",
       "BİYOSİDAL ÜRÜN UYGULAMA İŞLEM FORMU",
       "İLAÇLAMAYI YAPANA AİT BİLGİLER",
       "KULLANILAN İLACA AİT BİLGİLER",
@@ -143,7 +143,7 @@ describe("buildTreatmentFormHtml", () => {
       signedForm({ musteriImzaPng: undefined, firmSnapshot: undefined, status: "draft" }),
       profile({ stampPng: undefined, ekipSorumlusuImzaPng: undefined })
     );
-    expect(noImages).not.toContain("<img");
+    expect(noImages.split("<img").length - 1).toBe(1); // yalnızca antet
   });
 
   it("uses the firm snapshot of a signed form", () => {
@@ -152,12 +152,10 @@ describe("buildTreatmentFormHtml", () => {
     expect(html).not.toContain("YENİ MÜDÜR");
   });
 
-  it("puts the firm's header image (antet) at the top instead of the plain title", () => {
-    const ANTET = "data:image/png;base64,ANTET";
-    const html = buildTreatmentFormHtml(signedForm({ firmSnapshot: profile({ antetPng: ANTET }) }), profile());
-    expect(html).toContain(`<img class="antet" src="${ANTET}"`);
+  it("prints the firm's fixed header image at the top, stamp only in the signature box", () => {
+    const html = buildTreatmentFormHtml(signedForm(), profile());
+    expect(html).toContain(`<img class="antet" src="${ANTET_JPEG}"`);
     expect(html).not.toContain('<div class="firm">');
-    // Kaşe yalnızca imza kutusunda kalır.
     expect(html.split(`src="${STAMP}"`).length - 1).toBe(1);
   });
 

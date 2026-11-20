@@ -1,3 +1,4 @@
+import { ANTET_JPEG } from "./antetImage";
 import type { FirmProfile, TreatmentForm, UygulamaSekli, YerTuru } from "./treatment.types";
 
 export const UZEM_NOTE =
@@ -90,7 +91,6 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
   .top { display: flex; justify-content: space-between; align-items: flex-start; }
   .meta { font-size: 10px; color: #444; }
   .firm { text-align: center; font-size: 20px; font-weight: 800; margin: 4px 0 2px; }
-  .ek { font-weight: 800; font-size: 14px; text-align: right; }
   .stamp { max-width: 120px; max-height: 120px; }
   img.antet { display: block; width: 100%; max-height: 190px; object-fit: contain; margin: 4px 0 0; }
   .title { background: ${GREEN}; color: #fff; text-align: center; font-weight: 800; font-size: 15px; padding: 6px; margin: 10px auto 12px; width: 75%; letter-spacing: .5px; }
@@ -113,18 +113,8 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
 <body><div class="frame">
   <div class="top">
     <div class="meta">Form No: ${escapeHtml(form.formNo ?? "TASLAK")} · ${escapeHtml(formatTrDate(form.tarih))}</div>
-    ${firm.antetPng ? "" : `<div class="ek">EK-1</div>`}
   </div>
-  ${
-    firm.antetPng
-      ? img(firm.antetPng, "antet")
-      : `<div class="top">
-    <div style="flex:1">
-      <div class="firm">${escapeHtml(firm.firmaAdi)}</div>
-    </div>
-    ${img(firm.stampPng, "stamp")}
-  </div>`
-  }
+  ${img(ANTET_JPEG, "antet")}
   <div class="title">BİYOSİDAL ÜRÜN UYGULAMA İŞLEM FORMU</div>
 
   <h2>İLAÇLAMAYI YAPANA AİT BİLGİLER</h2>

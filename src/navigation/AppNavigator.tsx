@@ -22,7 +22,7 @@ export type RootStackParamList = {
   InvoiceList: undefined;
   InvoiceDraft: { prefill?: InvoicePrefill; formId?: string } | undefined;
   FirmProfile: undefined;
-  TreatmentForm: { formId?: string } | undefined;
+  TreatmentForm: { formId?: string; copyFromId?: string; copyMode?: "copy" | "correction" } | undefined;
   TreatmentSign: { formId: string };
   TreatmentArchive: undefined;
 };
@@ -45,12 +45,12 @@ async function prefillFromForm(formId: string): Promise<InvoicePrefill | null> {
     Alert.alert("Fatura zaten kesildi", `Bu forma bağlı fatura: ${form.invoiceBelgeNo || form.invoiceEttn}`);
     return null;
   }
-  const saved = (await searchBuyers(form.buyerVknTckn, 5)).find((b) => b.vknTckn === form.buyerVknTckn);
+  // Formda yalnızca serbest müşteri adı var (VKN yok): faturanın alıcısı
+  // fatura ekranında VKN/TCKN ile girilir; kalem ve not yine dolu gelir.
+  const saved = form.buyerVknTckn
+    ? (await searchBuyers(form.buyerVknTckn, 5)).find((b) => b.vknTckn === form.buyerVknTckn)
+    : undefined;
   const buyer = buyerForInvoice(form, saved);
-  if (!buyer) {
-    Alert.alert("Müşteri bulunamadı", "Bu formun müşterisi kayıtlı alıcılarda yok; faturayı elle doldurun.");
-    return null;
-  }
   const lastPrice = await getSetting(SETTING_KEYS.sonIlaclamaFiyati, "");
   return buildInvoicePrefill(form, buyer, lastPrice);
 }
@@ -160,6 +160,7 @@ export function AppNavigator({
                       }
                     }}
                     onOpenProfile={() => navigation.navigate("FirmProfile")}
+                    onCopy={(formId, mode) => navigation.navigate("TreatmentForm", { copyFromId: formId, copyMode: mode })}
                   />
                 )}
               </Stack.Screen>
@@ -169,8 +170,9 @@ export function AppNavigator({
               <Stack.Screen name="TreatmentForm">
                 {({ navigation, route }) => (
                   <TreatmentFormScreen
-                    gib={gib}
                     formId={route.params?.formId}
+                    copyFromId={route.params?.copyFromId}
+                    copyMode={route.params?.copyMode}
                     onBack={() => navigation.goBack()}
                     onOpenProfile={() => navigation.navigate("FirmProfile")}
                     onGoSign={(formId) => navigation.replace("TreatmentSign", { formId })}

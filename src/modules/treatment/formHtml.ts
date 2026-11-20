@@ -20,6 +20,19 @@ const YER_TURU: Record<YerTuru, string> = {
 
 const GREEN = "#2e9e48";
 
+/**
+ * Son güvence: içerik yine de A4'ün yazdırılabilir alanından uzunsa (uzun
+ * öneri metni, çok ilaç…) çerçeve orantılı küçültülür; form hep tek sayfa.
+ * 1.40 = A4 kenar boşluklu alanın yükseklik/genişlik oranından biraz az.
+ * Genişliği otomatik olan çerçeve zoom'da yine tam genişliği doldurur.
+ */
+const FIT_ONE_PAGE = `(function(){try{
+  var f=document.querySelector('.frame'); if(!f) return;
+  var max=f.offsetWidth*1.40, h=f.offsetHeight;
+  if(h<=max) return;
+  f.style.zoom=max/h;
+}catch(e){}})();`;
+
 export function escapeHtml(value: string | undefined | null): string {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -68,16 +81,33 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
     return `<span class="method">${checked ? "☑" : "☐"} ${label}${extra}</span>`;
   }).join("");
 
-  const biocideRows = form.biocides
-    .map(
-      (b, i) => `
-      ${form.biocides.length > 1 ? `<tr><td colspan="3" class="sub">${i + 1}. ilaç</td></tr>` : ""}
+  const count = form.biocides.length;
+  const dense = count > 1;
+
+  // Tek ilaç: matbu formdaki gibi alt alta satırlar. Birden fazla ilaç: sayfa
+  // taşmasın diye yan yana kartlar (2 ilaç → 2 kolon, 4 → 2x2, diğerleri 3 kolon).
+  const biocideSection =
+    count <= 1
+      ? `<table>${form.biocides
+          .map(
+            (b) => `
       ${row("Biyosidalın Ticari Adı, Ruhsat Tarih ve Sayısı", `${escapeHtml(b.ticariAd)} — ${escapeHtml(b.ruhsatTarihi)} - ${escapeHtml(b.ruhsatSayisi)}`)}
       ${textRow("Biyosidalın Aktif Maddesi", b.aktifMadde)}
       ${textRow("Biyosidalın Antidotu", b.antidot)}
       ${textRow("Biyosidal Ambalajının Miktarı (kg/litre)", b.ambalajMiktari)}`
-    )
-    .join("");
+          )
+          .join("")}</table>`
+      : `<div class="bios cols-${count === 2 || count === 4 ? 2 : 3}">${form.biocides
+          .map(
+            (b, i) => `<div class="bio">
+        <div class="bio-h">${i + 1}. ${escapeHtml(b.ticariAd)}</div>
+        <div><span class="k">Ruhsat tarih/sayı:</span> ${escapeHtml(b.ruhsatTarihi)} - ${escapeHtml(b.ruhsatSayisi)}</div>
+        <div><span class="k">Aktif madde:</span> ${escapeHtml(b.aktifMadde)}</div>
+        <div><span class="k">Antidot:</span> ${escapeHtml(b.antidot)}</div>
+        <div><span class="k">Ambalaj miktarı (kg/litre):</span> ${escapeHtml(b.ambalajMiktari)}</div>
+      </div>`
+          )
+          .join("")}</div>`;
 
   const timeText = `${formatTrDate(form.tarih)} · ${form.baslangicSaati} – ${form.bitisSaati}`;
 
@@ -109,8 +139,27 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
   .sign img.sig { max-height: 86px; max-width: 70%; }
   .sign img.stamp { max-height: 86px; max-width: 45%; }
   .note { color: ${GREEN}; font-weight: 700; text-align: center; margin-top: 16px; font-size: 10.5px; }
+  .bios { display: grid; gap: 6px; margin-bottom: 4px; }
+  .bios.cols-2 { grid-template-columns: 1fr 1fr; }
+  .bios.cols-3 { grid-template-columns: 1fr 1fr 1fr; }
+  .bio { border: 1px solid #bbb; border-radius: 4px; padding: 4px 6px; font-size: 10.5px; line-height: 1.35; }
+  .bio-h { color: ${GREEN}; font-weight: 800; margin-bottom: 2px; }
+  .bio .k { color: #444; }
+  .bio div:not(.bio-h) { font-weight: 700; }
+  .bio .k { font-weight: 400; }
+  /* Birden fazla ilaçta boşluklar daralır. */
+  .dense .frame { padding: 10px 14px; }
+  .dense img.antet { max-height: 150px; }
+  .dense .title { margin: 6px auto 8px; padding: 5px; }
+  .dense h2 { margin: 8px 0 3px; }
+  .dense td { padding: 2px 0; }
+  .dense .signs { margin-top: 10px; }
+  .dense .sign .head { min-height: 26px; }
+  .dense .sign .box { height: 76px; }
+  .dense .sign img.sig, .dense .sign img.stamp { max-height: 72px; }
+  .dense .note { margin-top: 10px; }
 </style></head>
-<body><div class="frame">
+<body class="${dense ? "dense" : ""}"><div class="frame">
   <div class="top">
     <div class="meta">Form No: ${escapeHtml(form.formNo ?? "TASLAK")} · ${escapeHtml(formatTrDate(form.tarih))}</div>
   </div>
@@ -129,8 +178,8 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
   </table>
 
   <h2>KULLANILAN İLACA AİT BİLGİLER</h2>
+  ${biocideSection}
   <table>
-    ${biocideRows}
     ${row("Biyosidalın Uygulama Şekli", methods)}
   </table>
 
@@ -160,5 +209,7 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
   </div>
 
   <div class="note">${UZEM_NOTE}</div>
-</div></body></html>`;
+</div>
+<script>${FIT_ONE_PAGE}</script>
+</body></html>`;
 }

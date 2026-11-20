@@ -36,6 +36,13 @@ export async function renderTreatmentFormPdf(
   return target;
 }
 
+/** Formun telefonda kayıtlı PDF dosyasını siler (yoksa sessizce geçer). */
+export async function deleteFormPdf(form: TreatmentForm): Promise<void> {
+  if (form.pdfPath) {
+    await FileSystem.deleteAsync(form.pdfPath, { idempotent: true });
+  }
+}
+
 /**
  * Kayıtlı PDF varsa onu, yoksa (silinmiş, telefon değişmiş…) formun
  * verisinden yeniden üretip yeni yolu döner. Çağıran yolu kaydetmeli.

@@ -56,6 +56,7 @@ jest.mock("../../../storage/database", () => ({
 
 import {
   allFormNumbers,
+  deleteForm,
   getForm,
   getSetting,
   listForms,
@@ -132,6 +133,14 @@ describe("treatmentDb", () => {
   it("returns every assigned form number", async () => {
     await saveForm(form("n1", "2026-11-02T10:00:00.000Z", { formNo: "2026-0005" }));
     expect(await allFormNumbers()).toContain("2026-0005");
+  });
+
+  it("deletes a form and its images but keeps its number taken", async () => {
+    await saveForm(form("del", "2026-11-06T10:00:00.000Z", { status: "signed", formNo: "2026-0099", musteriImzaPng: "x" }));
+    await deleteForm("del");
+    await expect(getForm("del")).resolves.toBeNull();
+    expect((await listForms()).map((f) => f.id)).not.toContain("del");
+    expect(await allFormNumbers()).toContain("2026-0099");
   });
 
   it("returns the fallback for a missing setting and stores values", async () => {

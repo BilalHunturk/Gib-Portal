@@ -152,11 +152,31 @@ export async function listForms(): Promise<TreatmentForm[]> {
   return rows.map((row) => parse<TreatmentForm>(row)).filter((f): f is TreatmentForm => Boolean(f));
 }
 
+const DELETED_NUMBERS_KEY = "silinenFormNolari";
+
+/**
+ * Dolu sayılan form numaraları. Silinen formların numaraları da dahil:
+ * son form silinse bile aynı numara başka bir forma verilmez.
+ */
 export async function allFormNumbers(): Promise<string[]> {
   const rows = (await db().getAllAsync(
     `SELECT formNo FROM treatment_forms WHERE formNo IS NOT NULL`
   )) as Array<{ formNo?: string | null }>;
-  return rows.map((r) => r.formNo).filter((n): n is string => Boolean(n));
+  const live = rows.map((r) => r.formNo).filter((n): n is string => Boolean(n));
+  return [...live, ...(await getSetting<string[]>(DELETED_NUMBERS_KEY, []))];
+}
+
+/** Formu telefondan kalıcı olarak siler (kayıt + imza görselleri). PDF dosyasını çağıran siler. */
+export async function deleteForm(id: string): Promise<void> {
+  const light = parse<TreatmentForm>(await db().getFirstAsync(`SELECT json FROM treatment_forms WHERE id = ?`, id));
+  if (light?.formNo) {
+    const deleted = await getSetting<string[]>(DELETED_NUMBERS_KEY, []);
+    if (!deleted.includes(light.formNo)) {
+      await setSetting(DELETED_NUMBERS_KEY, [...deleted, light.formNo]);
+    }
+  }
+  await db().runAsync(`DELETE FROM treatment_form_images WHERE id = ?`, id);
+  await db().runAsync(`DELETE FROM treatment_forms WHERE id = ?`, id);
 }
 
 // ---- Ayarlar ----

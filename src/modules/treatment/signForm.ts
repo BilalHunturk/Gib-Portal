@@ -1,4 +1,4 @@
-import { lockForm } from "./formRules";
+import { lockForm, markReplaced } from "./formRules";
 import type { FirmProfile, TreatmentForm } from "./treatment.types";
 
 export type SignDeps = {
@@ -39,6 +39,15 @@ export async function signForm(
   });
 
   await deps.saveForm(locked);
+
+  // Düzeltme formu: eskisi ancak yenisi kaydedildikten sonra iptal olur.
+  if (locked.replacesId) {
+    const old = await deps.getForm(locked.replacesId);
+    const cancelled = old ? markReplaced(old, locked.id, deps.now()) : null;
+    if (cancelled) {
+      await deps.saveForm(cancelled);
+    }
+  }
 
   const pdfPath = await deps.renderPdf(locked, profile);
   const withPdf = { ...locked, pdfPath };

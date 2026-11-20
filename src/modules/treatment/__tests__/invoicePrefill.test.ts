@@ -39,7 +39,7 @@ describe("buildInvoicePrefill", () => {
       birim: "C62",
     });
     expect(p.note).toBe("İlaçlama formu no: 2026-0042");
-    expect(p.buyer.aliciUnvan).toBe("ABC LTD");
+    expect(p.buyer?.aliciUnvan).toBe("ABC LTD");
   });
 
   it("keeps a person buyer's name fields", () => {

@@ -87,6 +87,19 @@ describe("signForm", () => {
     expect(d.saveForm).not.toHaveBeenCalled();
   });
 
+  it("cancels the old form only once the correction is saved", async () => {
+    const old = draft({ id: "old", status: "signed", formNo: "2026-0003" });
+    const correction = draft({ id: "f1", replacesId: "old" });
+    const { d, saved } = deps(correction, {
+      getForm: jest.fn(async (id: string) => (id === "old" ? old : correction)),
+    });
+
+    await signForm("f1", input, d);
+
+    expect(saved.map((f) => `${f.id}:${f.status}`)).toEqual(["f1:signed", "old:cancelled", "f1:signed"]);
+    expect(saved[1]).toMatchObject({ replacedById: "f1", formNo: "2026-0003" });
+  });
+
   it("refuses when the firm profile is missing", async () => {
     const { d } = deps(draft(), { getFirmProfile: jest.fn(async () => null) });
     await expect(signForm("f1", input, d)).rejects.toThrow();

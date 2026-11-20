@@ -4,18 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { getRecentBuyers, searchBuyers, upsertBuyerFromInvoiceInput } from "../../modules/buyers/buyerRepository";
-import type { SavedBuyer } from "../../modules/buyers/buyer.types";
-import {
-  CustomerDraft,
-  customerAddress,
-  customerDisplayName,
-  customerFromBuyer,
-  customerToInvoiceInput,
-  emptyCustomer,
-  isCorporateNumber,
-} from "../../modules/treatment/customer";
-import { FormErrors, validateForDraft } from "../../modules/treatment/formRules";
+import { FormErrors, draftFromForm, validateForDraft } from "../../modules/treatment/formRules";
 import {
   SETTING_KEYS,
   getFirmProfile,
@@ -23,16 +12,17 @@ import {
   getSetting,
   initTreatmentTables,
   listBiocides,
+  listForms,
   saveForm,
 } from "../../modules/treatment/treatmentDb";
 import type {
   Biocide,
   FirmProfile,
+  FormBiocide,
   TreatmentForm,
   UygulamaSekli,
   YerTuru,
 } from "../../modules/treatment/treatment.types";
-import { GibService } from "../../services/gib";
 import { Button, Field, SegmentedControl, spacing } from "../../ui";
 import { Chip, ScreenHeader, Section, styles } from "./common";
 import { DEFAULT_ONERILER, DEFAULT_ZARARLILAR } from "./FirmProfileScreen";
@@ -64,6 +54,23 @@ const trToIso = (tr: string) => {
   return m ? `${m[3]}-${pad(Number(m[2]))}-${pad(Number(m[1]))}` : tr;
 };
 
+type RecentCustomer = { musteriAdi: string; uygulamaAdresi: string };
+
+/** Önceki formlardaki müşteri adları (en yeni önce, tekrarsız). */
+function recentCustomers(forms: TreatmentForm[], limit: number): RecentCustomer[] {
+  const seen = new Set<string>();
+  const out: RecentCustomer[] = [];
+  for (const f of forms) {
+    const name = f.musteriAdi.trim();
+    const key = name.toLocaleLowerCase("tr-TR");
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    out.push({ musteriAdi: name, uygulamaAdresi: f.uygulamaAdresi });
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 function newForm(profile: FirmProfile | null): TreatmentForm {
   const iso = new Date().toISOString();
   return {
@@ -74,7 +81,6 @@ function newForm(profile: FirmProfile | null): TreatmentForm {
     buyerVknTckn: "",
     musteriAdi: "",
     uygulamaAdresi: "",
-    customer: emptyCustomer(),
     uygulayicilar: profile?.uygulayicilar ?? "",
     biocides: [],
     uygulamaSekilleri: [],
@@ -89,26 +95,26 @@ function newForm(profile: FirmProfile | null): TreatmentForm {
 }
 
 type Props = {
-  gib: GibService;
   formId?: string;
+  /** Bu formun bilgileriyle yeni taslak aç (kaydetme kararı kullanıcıda). */
+  copyFromId?: string;
+  copyMode?: "copy" | "correction";
   onBack: () => void;
   onOpenProfile: () => void;
   onGoSign: (formId: string) => void;
 };
 
-export function TreatmentFormScreen({ gib, formId, onBack, onOpenProfile, onGoSign }: Props) {
+export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", onBack, onOpenProfile, onGoSign }: Props) {
   const insets = useSafeAreaInsets();
   const [form, setForm] = useState<TreatmentForm | null>(null);
   const [profile, setProfile] = useState<FirmProfile | null>(null);
   const [catalog, setCatalog] = useState<Biocide[]>([]);
   const [zararlilar, setZararlilar] = useState<string[]>(DEFAULT_ZARARLILAR);
   const [oneriMetinleri, setOneriMetinleri] = useState<string[]>(DEFAULT_ONERILER);
-  const [recent, setRecent] = useState<SavedBuyer[]>([]);
+  const [recent, setRecent] = useState<RecentCustomer[]>([]);
   const [errors, setErrors] = useState<FormErrors>({});
-  const [lookupText, setLookupText] = useState("");
   const [tarihText, setTarihText] = useState("");
   const dirty = useRef(false);
-  const lastLookup = useRef("");
 
   // Ayarlar ekranından (ilaç, firma bilgisi, hazır listeler) dönünce tazelenir.
   useFocusEffect(
@@ -119,7 +125,7 @@ export function TreatmentFormScreen({ gib, formId, onBack, onOpenProfile, onGoSi
         setCatalog(await listBiocides());
         setZararlilar(await getSetting(SETTING_KEYS.hedefZararlilar, DEFAULT_ZARARLILAR));
         setOneriMetinleri(await getSetting(SETTING_KEYS.oneriMetinleri, DEFAULT_ONERILER));
-        setRecent(await getRecentBuyers(8));
+        setRecent(recentCustomers(await listForms(), 8));
       })().catch((err) => console.warn("ayarlar okunamadı", err));
     }, [])
   );
@@ -136,13 +142,15 @@ export function TreatmentFormScreen({ gib, formId, onBack, onOpenProfile, onGoSi
         onBack();
         return;
       }
-      const f = existing ?? newForm(p);
-      lastLookup.current = f.customer?.vknTckn ?? "";
+      // Kopya yalnızca bellekte açılır; değişiklik yapılınca veya imzaya
+      // geçilince kaydedilir. Vazgeçilirse arşivde iz kalmaz.
+      const source = !existing && copyFromId ? await getForm(copyFromId) : null;
+      const f = existing ?? (source ? draftFromForm(source, Crypto.randomUUID(), new Date(), copyMode) : newForm(p));
       setTarihText(isoToTr(f.tarih));
       setForm(f);
     })().catch((err) => Alert.alert("Hata", String(err?.message ?? err)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [formId]);
+  }, [formId, copyFromId]);
 
   // Her değişiklikte taslağı kaydet (kısa gecikmeyle).
   useEffect(() => {
@@ -160,57 +168,6 @@ export function TreatmentFormScreen({ gib, formId, onBack, onOpenProfile, onGoSi
     setForm((f) => (f ? { ...f, ...patch } : f));
   }
 
-  const customer = form?.customer ?? emptyCustomer();
-
-  // Fonksiyonel güncelleme: GİB sorgusu dönerken yazılan alanlar kaybolmaz.
-  function updateCustomer(patch: Partial<CustomerDraft>) {
-    dirty.current = true;
-    setForm((f) => {
-      if (!f) return f;
-      const next = { ...(f.customer ?? emptyCustomer()), ...patch };
-      return {
-        ...f,
-        customer: next,
-        buyerVknTckn: next.vknTckn,
-        musteriAdi: customerDisplayName(next),
-        uygulamaAdresi: customerAddress(next),
-      };
-    });
-  }
-
-  // VKN/TCKN tamamlanınca önce kayıtlı alıcılara, sonra GİB'e bak.
-  useEffect(() => {
-    const number = customer.vknTckn;
-    if ((number.length !== 10 && number.length !== 11) || number === "11111111111" || lastLookup.current === number) {
-      return;
-    }
-    lastLookup.current = number;
-    (async () => {
-      const saved = (await searchBuyers(number, 5).catch(() => [])).find((b) => b.vknTckn === number);
-      if (lastLookup.current !== number) return;
-      if (saved) {
-        updateCustomer(customerFromBuyer(saved));
-        setLookupText("Kayıtlı müşteri bilgileri dolduruldu.");
-        return;
-      }
-      setLookupText("Bilgiler GİB'den getiriliyor…");
-      const info = await gib.lookupTaxpayer(number);
-      if (lastLookup.current !== number) return;
-      if (!info) {
-        setLookupText("Bilgi bulunamadı; elle doldurun.");
-        return;
-      }
-      updateCustomer({
-        unvan: isCorporateNumber(number) ? info.unvan || [info.adi, info.soyadi].filter(Boolean).join(" ") : "",
-        adi: isCorporateNumber(number) ? "" : info.adi,
-        soyadi: isCorporateNumber(number) ? "" : info.soyadi,
-        vergiDairesi: info.vergiDairesi,
-      });
-      setLookupText("Bilgiler GİB'den dolduruldu. Adresi yazın.");
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customer.vknTckn]);
-
   const selectedBiocideIds = useMemo(() => new Set(form?.biocides.map((b) => b.biocideId)), [form?.biocides]);
 
   if (!form) {
@@ -220,8 +177,6 @@ export function TreatmentFormScreen({ gib, formId, onBack, onOpenProfile, onGoSi
       </View>
     );
   }
-
-  const corporate = isCorporateNumber(customer.vknTckn);
 
   function toggleBiocide(b: Biocide) {
     if (!form) return;
@@ -269,7 +224,6 @@ export function TreatmentFormScreen({ gib, formId, onBack, onOpenProfile, onGoSi
     }
 
     try {
-      await upsertBuyerFromInvoiceInput(customerToInvoiceInput(customer));
       await saveForm({ ...form, updatedAt: new Date().toISOString() });
       onGoSign(form.id);
     } catch (err: any) {
@@ -281,52 +235,47 @@ export function TreatmentFormScreen({ gib, formId, onBack, onOpenProfile, onGoSi
     <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
       <ScreenHeader
         title="İlaçlama Formu"
-        subtitle={form.replacesId ? "Düzeltme formu (eskisinin yerine)" : "Taslak otomatik kaydedilir"}
+        subtitle={
+          form.replacesId
+            ? "Düzeltme: kaydedince eski form iptal olur"
+            : copyFromId && !formId
+              ? "Önceki formdan dolduruldu"
+              : "Taslak otomatik kaydedilir"
+        }
         onBack={onBack}
       />
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Section title="Müşteri" error={errors.musteri ?? errors.uygulamaAdresi}>
+        <Section title="Müşteri">
           {recent.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <View style={styles.row}>
-                {recent.map((b) => (
+                {recent.map((c) => (
                   <Chip
-                    key={b.id}
-                    label={b.displayName}
-                    selected={b.vknTckn === customer.vknTckn}
-                    onPress={() => {
-                      lastLookup.current = b.vknTckn;
-                      setLookupText("");
-                      updateCustomer(customerFromBuyer(b));
-                    }}
+                    key={c.musteriAdi}
+                    label={c.musteriAdi}
+                    selected={c.musteriAdi === form.musteriAdi.trim()}
+                    onPress={() => update({ musteriAdi: c.musteriAdi, uygulamaAdresi: c.uygulamaAdresi })}
                   />
                 ))}
               </View>
             </ScrollView>
           ) : null}
           <Field
-            label="VKN / TCKN"
-            value={customer.vknTckn}
-            onChangeText={(t) => updateCustomer({ vknTckn: t.replace(/\D/g, "") })}
-            keyboardType="number-pad"
-            maxLength={11}
-            hint={lookupText || "10 hane VKN, 11 hane TCKN"}
+            label="Müşteri adı (formda yazacak başlık)"
+            value={form.musteriAdi}
+            onChangeText={(t) => update({ musteriAdi: t })}
+            placeholder="Örn. Amisos Hotel"
+            error={errors.musteri}
           />
-          {corporate ? (
-            <Field label="Unvan" value={customer.unvan} onChangeText={(t) => updateCustomer({ unvan: t })} autoCapitalize="characters" />
-          ) : (
-            <View style={styles.row}>
-              <Field label="Ad" value={customer.adi} onChangeText={(t) => updateCustomer({ adi: t })} containerStyle={{ flex: 1 }} />
-              <Field label="Soyad" value={customer.soyadi} onChangeText={(t) => updateCustomer({ soyadi: t })} containerStyle={{ flex: 1 }} />
-            </View>
-          )}
-          <Field label="Vergi dairesi" value={customer.vergiDairesi} onChangeText={(t) => updateCustomer({ vergiDairesi: t })} />
-          <Field label="Adres (ilaçlama yeri)" value={customer.adres} onChangeText={(t) => updateCustomer({ adres: t })} placeholder="Cadde / sokak ve numara" />
-          <View style={styles.row}>
-            <Field label="Mahalle / ilçe" value={customer.mahalleSemtIlce} onChangeText={(t) => updateCustomer({ mahalleSemtIlce: t })} containerStyle={{ flex: 1 }} />
-            <Field label="Şehir" value={customer.sehir} onChangeText={(t) => updateCustomer({ sehir: t })} containerStyle={{ flex: 1 }} />
-          </View>
+          <Field
+            label="Uygulama adresi"
+            value={form.uygulamaAdresi}
+            onChangeText={(t) => update({ uygulamaAdresi: t })}
+            placeholder="Mahalle, cadde/sokak, no, ilçe/şehir"
+            multiline
+            error={errors.uygulamaAdresi}
+          />
         </Section>
 
         <Section title="Kullanılan ilaç" error={errors.biocides}>
@@ -339,16 +288,22 @@ export function TreatmentFormScreen({ gib, formId, onBack, onOpenProfile, onGoSi
               ))}
             </View>
           )}
-          {form.biocides.map((b, i) => (
-            <Field
-              key={b.biocideId}
-              label={`${b.ticariAd} · ambalaj miktarı (kg/litre)`}
-              value={b.ambalajMiktari}
-              onChangeText={(t) =>
-                update({ biocides: form.biocides.map((x, j) => (j === i ? { ...x, ambalajMiktari: t } : x)) })
-              }
-            />
-          ))}
+          {form.biocides.map((b, i) => {
+            const setBiocide = (patch: Partial<FormBiocide>) =>
+              update({ biocides: form.biocides.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+            return (
+              <View key={b.biocideId} style={styles.card}>
+                <Text style={{ fontWeight: "800" }}>{b.ticariAd}</Text>
+                <Field label="Aktif maddesi" value={b.aktifMadde} onChangeText={(t) => setBiocide({ aktifMadde: t })} />
+                <Field label="Antidotu" value={b.antidot} onChangeText={(t) => setBiocide({ antidot: t })} />
+                <Field
+                  label="Ambalaj miktarı (kg/litre)"
+                  value={b.ambalajMiktari}
+                  onChangeText={(t) => setBiocide({ ambalajMiktari: t })}
+                />
+              </View>
+            );
+          })}
         </Section>
 
         <Section title="Uygulama şekli" error={errors.uygulamaSekilleri ?? errors.digerSekilAciklama}>

@@ -3,7 +3,8 @@ import { customerDisplayName } from "./customer";
 import type { TreatmentForm } from "./treatment.types";
 
 export type InvoicePrefill = {
-  buyer: SavedBuyer;
+  /** Formda VKN'li müşteri yoksa null; alıcı fatura ekranında girilir. */
+  buyer: SavedBuyer | null;
   line: { malHizmet: string; miktar: string; birimFiyat: string; kdvOrani: string; birim: string };
   note: string;
 };
@@ -12,7 +13,7 @@ export type InvoicePrefill = {
  * Formdan fatura taslağı için başlangıç değerleri. KDV tevkifatı firmadan
  * öğrenilene kadar varsayılan %20 KDV, tevkifatsız.
  */
-export function buildInvoicePrefill(form: TreatmentForm, buyer: SavedBuyer, lastPrice: string): InvoicePrefill {
+export function buildInvoicePrefill(form: TreatmentForm, buyer: SavedBuyer | null, lastPrice: string): InvoicePrefill {
   return {
     buyer,
     line: {

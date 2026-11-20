@@ -34,7 +34,7 @@ export function validateForDraft(form: TreatmentForm, profile: FirmProfile | nul
   if (!profile || [profile.firmaAdi, profile.adres, profile.mesulMudur, profile.izinTarihi, profile.izinSayisi, profile.ekipSorumlusu].some(blank)) {
     errors.firmProfile = "Firma bilgileri eksik (izin tarih/sayı, mesul müdür…)";
   }
-  if (blank(form.musteriAdi) || blank(form.buyerVknTckn)) errors.musteri = REQUIRED;
+  if (blank(form.musteriAdi)) errors.musteri = REQUIRED;
   if (blank(form.uygulamaAdresi)) errors.uygulamaAdresi = REQUIRED;
   if (blank(form.uygulayicilar)) errors.uygulayicilar = REQUIRED;
   if (form.biocides.length === 0) errors.biocides = "En az bir ilaç seçin";
@@ -131,38 +131,55 @@ export function linkInvoice(
   };
 }
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
 /**
- * Düzeltme: eski form silinmez, "iptal" olur ve yenisine bağlanır. Yeni form,
- * imza/numara/PDF olmadan eski bilgilerle dolu bir taslaktır. Kesilmiş fatura
- * işin kendisine ait olduğu için yeni forma taşınır (ikinci fatura kesilmesin).
+ * Önceki formun bilgileriyle (müşteri imzası ve yetkili adı dahil) yeni taslak.
+ *
+ * - "copy": aynı müşteriye yeni iş. Tarih bugün, başlangıç saati şimdi, bitiş boş;
+ *   fatura bağı taşınmaz.
+ * - "correction": aynı işin düzeltmesi. Tarih/saatler ve kesilmiş fatura aynen
+ *   kalır (ikinci fatura kesilmesin). Eski form, yenisi kaydedilince iptal olur.
+ *
+ * Numara, PDF ve firma kopyası taşınmaz; kaydederken yeniden verilir.
  */
-export function cancelAndReplace(
+export function draftFromForm(
   old: TreatmentForm,
   newId: string,
-  now: Date
-): { cancelled: TreatmentForm; replacement: TreatmentForm } {
+  now: Date,
+  mode: "copy" | "correction"
+): TreatmentForm {
   const iso = now.toISOString();
-
   const {
     formNo: _formNo,
     signedAt: _signedAt,
-    yetkiliAdi: _yetkili,
-    musteriImzaPng: _imza,
     firmSnapshot: _snapshot,
     pdfPath: _pdf,
     replacedById: _replacedBy,
+    replacesId: _replaces,
+    invoiceEttn,
+    invoiceBelgeNo,
     ...rest
   } = old;
 
+  const draft: TreatmentForm = { ...rest, id: newId, status: "draft", createdAt: iso, updatedAt: iso };
+
+  if (mode === "correction") {
+    return { ...draft, replacesId: old.id, invoiceEttn, invoiceBelgeNo };
+  }
   return {
-    cancelled: { ...old, status: "cancelled", replacedById: newId, updatedAt: iso },
-    replacement: {
-      ...rest,
-      id: newId,
-      status: "draft",
-      replacesId: old.id,
-      createdAt: iso,
-      updatedAt: iso,
-    },
+    ...draft,
+    tarih: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`,
+    baslangicSaati: `${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
+    bitisSaati: "",
   };
+}
+
+/**
+ * Düzeltme formu kaydedilince eskisi silinmez: "iptal" olur ve yenisine bağlanır.
+ * Yalnızca imzalı form iptal edilir (iki düzeltme taslağından ikincisi dokunmaz).
+ */
+export function markReplaced(old: TreatmentForm, newId: string, now: Date): TreatmentForm | null {
+  if (old.status !== "signed") return null;
+  return { ...old, status: "cancelled", replacedById: newId, updatedAt: now.toISOString() };
 }

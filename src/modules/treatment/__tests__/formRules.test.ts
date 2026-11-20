@@ -1,7 +1,8 @@
 import {
   assertEditable,
   isReadOnly,
-  cancelAndReplace,
+  draftFromForm,
+  markReplaced,
   lockForm,
   validateForSigning,
 } from "../formRules";
@@ -154,27 +155,60 @@ describe("assertEditable", () => {
   });
 });
 
-describe("cancelAndReplace", () => {
-  it("keeps the old form and links both ways", () => {
-    const old = validForm({
-      status: "signed",
-      formNo: "2026-0007",
-      signedAt: now.toISOString(),
+describe("draftFromForm", () => {
+  const old = validForm({
+    status: "signed",
+    formNo: "2026-0007",
+    signedAt: now.toISOString(),
+    yetkiliAdi: "Ali Veli",
+    musteriImzaPng: "data:image/png;base64,SIG",
+    invoiceEttn: "E1",
+    invoiceBelgeNo: "B1",
+    pdfPath: "/x.pdf",
+    firmSnapshot: profile(),
+  });
+
+  it("correction keeps signature, times and invoice; drops number and PDF", () => {
+    const d = draftFromForm(old, "f2", now, "correction");
+    expect(d).toMatchObject({
+      id: "f2",
+      status: "draft",
+      replacesId: "f1",
+      musteriAdi: old.musteriAdi,
+      yetkiliAdi: "Ali Veli",
+      musteriImzaPng: "data:image/png;base64,SIG",
+      tarih: old.tarih,
+      bitisSaati: old.bitisSaati,
+      // Fatura işin kendisine ait: düzeltme formu aynı faturayı taşır, ikinci fatura kesilmez.
       invoiceEttn: "E1",
-      pdfPath: "/x.pdf",
-      firmSnapshot: profile(),
     });
+    expect(d.formNo).toBeUndefined();
+    expect(d.pdfPath).toBeUndefined();
+    expect(d.signedAt).toBeUndefined();
+    expect(d.firmSnapshot).toBeUndefined();
+  });
 
-    const { cancelled, replacement } = cancelAndReplace(old, "f2", now);
+  it("copy is a new job: today's date, no invoice, not a replacement", () => {
+    const later = new Date(2026, 11, 21, 9, 5);
+    const d = draftFromForm(old, "f3", later, "copy");
+    expect(d).toMatchObject({ id: "f3", status: "draft", tarih: "2026-12-21", baslangicSaati: "09:05", bitisSaati: "" });
+    expect(d.musteriImzaPng).toBe(old.musteriImzaPng);
+    expect(d.biocides).toEqual(old.biocides);
+    expect(d.replacesId).toBeUndefined();
+    expect(d.invoiceEttn).toBeUndefined();
+    expect(d.invoiceBelgeNo).toBeUndefined();
+  });
+});
 
-    expect(cancelled).toMatchObject({ id: "f1", status: "cancelled", replacedById: "f2", formNo: "2026-0007" });
-    expect(replacement).toMatchObject({ id: "f2", status: "draft", replacesId: "f1", musteriAdi: old.musteriAdi });
-    expect(replacement.formNo).toBeUndefined();
-    expect(replacement.musteriImzaPng).toBeUndefined();
-    // Fatura işin kendisine ait: düzeltme formu aynı faturayı taşır, ikinci fatura kesilmez.
-    expect(replacement.invoiceEttn).toBe("E1");
-    expect(replacement.pdfPath).toBeUndefined();
-    expect(replacement.signedAt).toBeUndefined();
+describe("markReplaced", () => {
+  it("cancels a signed form and links it to the new one", () => {
+    const old = validForm({ status: "signed", formNo: "2026-0007" });
+    expect(markReplaced(old, "f2", now)).toMatchObject({ status: "cancelled", replacedById: "f2", formNo: "2026-0007" });
+  });
+
+  it("leaves drafts and already cancelled forms alone", () => {
+    expect(markReplaced(validForm(), "f2", now)).toBeNull();
+    expect(markReplaced(validForm({ status: "cancelled" }), "f2", now)).toBeNull();
   });
 });
 

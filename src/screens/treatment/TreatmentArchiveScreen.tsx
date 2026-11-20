@@ -1,14 +1,12 @@
 import { useFocusEffect } from "@react-navigation/native";
-import * as Crypto from "expo-crypto";
 import React, { useCallback, useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatTrDate } from "../../modules/treatment/formHtml";
-import { ensureFormPdf } from "../../modules/treatment/formPdf";
-import { cancelAndReplace } from "../../modules/treatment/formRules";
+import { deleteFormPdf, ensureFormPdf } from "../../modules/treatment/formPdf";
 import { matchesFormQuery, sortForms } from "../../modules/treatment/formSearch";
-import { getFirmProfile, getForm, initTreatmentTables, listForms, saveForm } from "../../modules/treatment/treatmentDb";
+import { deleteForm, getFirmProfile, getForm, initTreatmentTables, listForms, saveForm } from "../../modules/treatment/treatmentDb";
 import type { TreatmentForm } from "../../modules/treatment/treatment.types";
 import { Badge, Button, colors, spacing } from "../../ui";
 import { openPdfFile, sharePdfFile } from "../../utils/pdfActions";
@@ -21,6 +19,8 @@ type Props = {
   onOpenSigned: (formId: string) => void;
   onCutInvoice: (formId: string) => void;
   onOpenProfile: () => void;
+  /** Formun bilgileriyle yeni taslak: "copy" yeni tarihli iş, "correction" düzeltme. */
+  onCopy: (formId: string, mode: "copy" | "correction") => void;
 };
 
 function statusBadge(form: TreatmentForm) {
@@ -29,7 +29,7 @@ function statusBadge(form: TreatmentForm) {
   return <Badge label={form.invoiceEttn ? "İmzalı · Faturalı" : "İmzalı"} tone="success" />;
 }
 
-export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenSigned, onCutInvoice, onOpenProfile }: Props) {
+export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenSigned, onCutInvoice, onOpenProfile, onCopy }: Props) {
   const insets = useSafeAreaInsets();
   const [forms, setForms] = useState<TreatmentForm[]>([]);
   const [query, setQuery] = useState("");
@@ -70,27 +70,29 @@ export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenS
     }
   }
 
-  function confirmCorrection(listed: TreatmentForm) {
+  function confirmDelete(listed: TreatmentForm) {
+    const title = listed.formNo ? `${listed.formNo} · ${listed.musteriAdi || "Müşteri yok"}` : listed.musteriAdi || "Taslak form";
     const invoiceNote = listed.invoiceEttn
-      ? ` Kesilmiş fatura (${listed.invoiceBelgeNo || "bağlı fatura"}) yeni forma taşınır; yeniden fatura kesmeyin.`
+      ? `\n\nBu forma bağlı fatura (${listed.invoiceBelgeNo || "kesilmiş fatura"}) GİB'de kalır; yalnızca form silinir.`
       : "";
     Alert.alert(
-      "Formu düzelt",
-      `${listed.formNo} iptal edilmiş olarak arşivde kalacak ve bilgileriyle yeni bir taslak açılacak. Yeni form müşteriye tekrar imzalatılmalı.${invoiceNote}`,
+      "Formu sil",
+      `"${title}" formu ve PDF dosyası telefondan kalıcı olarak silinecek. Bu işlem geri alınamaz.${invoiceNote}\n\nSilmek istediğinize emin misiniz?`,
       [
         { text: "Vazgeç", style: "cancel" },
         {
-          text: "Düzelt",
+          text: "Sil",
+          style: "destructive",
           onPress: async () => {
+            setBusyId(listed.id);
             try {
-              const form = await getForm(listed.id);
-              if (!form) throw new Error("Form bulunamadı");
-              const { cancelled, replacement } = cancelAndReplace(form, Crypto.randomUUID(), new Date());
-              await saveForm(replacement);
-              await saveForm(cancelled);
-              onEditDraft(replacement.id);
+              await deleteFormPdf(listed).catch((err) => console.warn("PDF silinemedi", err));
+              await deleteForm(listed.id);
+              await load();
             } catch (err: any) {
-              Alert.alert("Düzeltilemedi", err?.message ?? String(err));
+              Alert.alert("Silinemedi", err?.message ?? String(err));
+            } finally {
+              setBusyId(null);
             }
           },
         },
@@ -109,7 +111,18 @@ export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenS
           <Text style={styles.muted}>
             {item.formNo ?? "Taslak"} · {formatTrDate(item.tarih)}
           </Text>
-          {statusBadge(item)}
+          <View style={[styles.row, { alignItems: "center" }]}>
+            {statusBadge(item)}
+            <Pressable
+              onPress={() => confirmDelete(item)}
+              disabled={busy}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Formu sil"
+            >
+              <Text style={{ color: colors.danger, fontWeight: "700" }}>Sil</Text>
+            </Pressable>
+          </View>
         </View>
         <Text style={{ fontSize: 16, fontWeight: "800", color: colors.text }} numberOfLines={2}>
           {item.musteriAdi || "Müşteri seçilmedi"}
@@ -133,7 +146,21 @@ export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenS
             {item.invoiceEttn ? null : (
               <Button title="Fatura kes" size="sm" variant="successOutline" onPress={() => onCutInvoice(item.id)} disabled={busy} flex />
             )}
-            <Button title="Düzelt" size="sm" variant="danger" onPress={() => confirmCorrection(item)} disabled={busy} />
+          </View>
+        ) : null}
+        {item.status !== "draft" ? (
+          <View style={styles.row}>
+            <Button
+              title="Yeni tarihle kopyala"
+              size="sm"
+              variant="secondary"
+              onPress={() => onCopy(item.id, "copy")}
+              disabled={busy}
+              flex
+            />
+            {item.status === "signed" ? (
+              <Button title="Düzelt" size="sm" variant="danger" onPress={() => onCopy(item.id, "correction")} disabled={busy} />
+            ) : null}
           </View>
         ) : null}
       </Pressable>

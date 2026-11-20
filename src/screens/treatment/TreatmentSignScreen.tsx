@@ -39,7 +39,13 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
   useEffect(() => {
     (async () => {
       await initTreatmentTables();
-      setForm(await getForm(formId));
+      const f = await getForm(formId);
+      setForm(f);
+      // Önceki formdan kopyalanan/düzeltilen taslakta imza hazır gelir.
+      if (f && f.status === "draft") {
+        setYetkiliAdi(f.yetkiliAdi ?? "");
+        setImza(f.musteriImzaPng ?? "");
+      }
     })().catch((err) => setError(String(err?.message ?? err)));
   }, [formId]);
 
@@ -108,7 +114,9 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
             ? "İptal edildi — yerine yeni form yazıldı"
             : signed
               ? "İmzalandı ve kaydedildi"
-              : "İmzadan sonra form değiştirilemez"
+              : form.replacesId
+                ? "Kaydedince eski form iptal olur"
+                : "Kaydettikten sonra form değiştirilemez"
         }
         onBack={signed ? onDone : onEdit}
       />
@@ -137,6 +145,9 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
           <Section title="Uygulama yapılan yerin yetkilisi" error={error}>
             <Field label="Yetkilinin adı soyadı" value={yetkiliAdi} onChangeText={setYetkiliAdi} />
             {imza ? <Image source={{ uri: imza }} style={[styles.imagePreview, { width: "100%", height: 140 }]} /> : null}
+            {imza && imza === form.musteriImzaPng ? (
+              <Text style={styles.muted}>Önceki formdaki imza kullanılıyor. İsterseniz yeniden imzalatın.</Text>
+            ) : null}
             <Button title={imza ? "Yeniden imzalat" : "İmza al"} variant="secondary" onPress={() => setPadOpen(true)} />
           </Section>
         )}

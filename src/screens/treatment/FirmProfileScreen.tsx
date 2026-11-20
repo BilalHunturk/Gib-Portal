@@ -73,12 +73,12 @@ export function FirmProfileScreen({ onBack }: Props) {
 
   const set = (key: keyof FirmProfile) => (value: string) => setProfile((p) => ({ ...p, [key]: value }));
 
-  async function pickStamp(fromCamera: boolean) {
+  async function pickImage(field: "stampPng" | "antetPng", fromCamera: boolean) {
     try {
       if (fromCamera) {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert("İzin gerekli", "Kaşenin fotoğrafını çekmek için kamera izni verin.");
+          Alert.alert("İzin gerekli", "Fotoğraf çekmek için kamera izni verin.");
           return;
         }
       }
@@ -94,10 +94,10 @@ export function FirmProfileScreen({ onBack }: Props) {
       const asset = result.canceled ? null : result.assets[0];
       if (asset?.base64) {
         const mime = asset.mimeType ?? "image/jpeg";
-        setProfile((p) => ({ ...p, stampPng: `data:${mime};base64,${asset.base64}` }));
+        setProfile((p) => ({ ...p, [field]: `data:${mime};base64,${asset.base64}` }));
       }
     } catch (err: any) {
-      Alert.alert("Kaşe eklenemedi", err?.message ?? String(err));
+      Alert.alert("Görsel eklenemedi", err?.message ?? String(err));
     }
   }
 
@@ -176,13 +176,30 @@ export function FirmProfileScreen({ onBack }: Props) {
           </View>
         </Section>
 
+        <Section title="Form başlığı (antet)">
+          {profile.antetPng ? (
+            <Image source={{ uri: profile.antetPng }} style={[styles.imagePreview, { width: "100%", height: 110 }]} />
+          ) : (
+            <Text style={styles.muted}>
+              Matbu formun üst kısmını (firma adı, logolar, EK-1) fotoğraflayıp kırpın. PDF'in en üstüne bu görsel basılır.
+            </Text>
+          )}
+          <View style={styles.row}>
+            <Button title="Fotoğraf çek" variant="secondary" onPress={() => pickImage("antetPng", true)} flex />
+            <Button title="Galeriden seç" variant="ghost" onPress={() => pickImage("antetPng", false)} flex />
+          </View>
+          {profile.antetPng ? (
+            <Button title="Başlığı kaldır" size="sm" variant="danger" onPress={() => setProfile((p) => ({ ...p, antetPng: undefined }))} />
+          ) : null}
+        </Section>
+
         <Section title="Kaşe">
           {profile.stampPng ? <Image source={{ uri: profile.stampPng }} style={styles.imagePreview} /> : (
             <Text style={styles.muted}>Kaşeyi beyaz bir kâğıda basıp fotoğrafını çekin.</Text>
           )}
           <View style={styles.row}>
-            <Button title="Fotoğraf çek" variant="secondary" onPress={() => pickStamp(true)} flex />
-            <Button title="Galeriden seç" variant="ghost" onPress={() => pickStamp(false)} flex />
+            <Button title="Fotoğraf çek" variant="secondary" onPress={() => pickImage("stampPng", true)} flex />
+            <Button title="Galeriden seç" variant="ghost" onPress={() => pickImage("stampPng", false)} flex />
           </View>
         </Section>
 

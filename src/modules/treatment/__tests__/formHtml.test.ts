@@ -152,6 +152,15 @@ describe("buildTreatmentFormHtml", () => {
     expect(html).not.toContain("YENİ MÜDÜR");
   });
 
+  it("puts the firm's header image (antet) at the top instead of the plain title", () => {
+    const ANTET = "data:image/png;base64,ANTET";
+    const html = buildTreatmentFormHtml(signedForm({ firmSnapshot: profile({ antetPng: ANTET }) }), profile());
+    expect(html).toContain(`<img class="antet" src="${ANTET}"`);
+    expect(html).not.toContain('<div class="firm">');
+    // Kaşe yalnızca imza kutusunda kalır.
+    expect(html.split(`src="${STAMP}"`).length - 1).toBe(1);
+  });
+
   it("contains the UZEM note verbatim", () => {
     expect(UZEM_NOTE).toBe(
       "NOT: ZEHİRLENME DURUMLARINDA GEREKTİĞİNDE ULUSAL ZEHİR DANIŞMA MERKEZİNİN (UZEM) 114 VE ACİL SAĞLIK HİZMETLERİNİN 112 NOLU TELEFONUNU ARAYINIZ."

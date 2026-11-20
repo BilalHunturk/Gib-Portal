@@ -92,6 +92,7 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
   .firm { text-align: center; font-size: 20px; font-weight: 800; margin: 4px 0 2px; }
   .ek { font-weight: 800; font-size: 14px; text-align: right; }
   .stamp { max-width: 120px; max-height: 120px; }
+  img.antet { display: block; width: 100%; max-height: 190px; object-fit: contain; margin: 4px 0 0; }
   .title { background: ${GREEN}; color: #fff; text-align: center; font-weight: 800; font-size: 15px; padding: 6px; margin: 10px auto 12px; width: 75%; letter-spacing: .5px; }
   h2 { color: ${GREEN}; font-size: 13.5px; margin: 12px 0 4px; }
   table { width: 100%; border-collapse: collapse; }
@@ -112,14 +113,18 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
 <body><div class="frame">
   <div class="top">
     <div class="meta">Form No: ${escapeHtml(form.formNo ?? "TASLAK")} · ${escapeHtml(formatTrDate(form.tarih))}</div>
-    <div class="ek">EK-1</div>
+    ${firm.antetPng ? "" : `<div class="ek">EK-1</div>`}
   </div>
-  <div class="top">
+  ${
+    firm.antetPng
+      ? img(firm.antetPng, "antet")
+      : `<div class="top">
     <div style="flex:1">
       <div class="firm">${escapeHtml(firm.firmaAdi)}</div>
     </div>
     ${img(firm.stampPng, "stamp")}
-  </div>
+  </div>`
+  }
   <div class="title">BİYOSİDAL ÜRÜN UYGULAMA İŞLEM FORMU</div>
 
   <h2>İLAÇLAMAYI YAPANA AİT BİLGİLER</h2>

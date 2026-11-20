@@ -36,6 +36,7 @@ import { GibService } from "../../services/gib";
 import { Button, Field, SegmentedControl, spacing } from "../../ui";
 import { Chip, ScreenHeader, Section, styles } from "./common";
 import { DEFAULT_ONERILER, DEFAULT_ZARARLILAR } from "./FirmProfileScreen";
+import { TimeField } from "./TimeField";
 
 const METHODS: Array<[UygulamaSekli, string]> = [
   ["pulvinizator", "Pulvinizatör"],
@@ -380,23 +381,17 @@ export function TreatmentFormScreen({ gib, formId, onBack, onOpenProfile, onGoSi
             keyboardType="numbers-and-punctuation"
           />
           <View style={styles.row}>
-            <Field
+            <TimeField
               label="Başlangıç saati"
-              placeholder="SS:DD"
               value={form.baslangicSaati}
-              onChangeText={(t) => update({ baslangicSaati: t })}
+              onChange={(t) => update({ baslangicSaati: t })}
               error={errors.baslangicSaati}
-              keyboardType="numbers-and-punctuation"
-              containerStyle={{ flex: 1 }}
             />
-            <Field
+            <TimeField
               label="Bitiş saati"
-              placeholder="SS:DD"
               value={form.bitisSaati}
-              onChangeText={(t) => update({ bitisSaati: t })}
+              onChange={(t) => update({ bitisSaati: t })}
               error={errors.bitisSaati}
-              keyboardType="numbers-and-punctuation"
-              containerStyle={{ flex: 1 }}
             />
           </View>
           <Button title="Bitiş saati: şimdi" size="sm" variant="ghost" onPress={() => update({ bitisSaati: nowTime() })} />

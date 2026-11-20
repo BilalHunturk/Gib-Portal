@@ -7,11 +7,13 @@ import { LoginScreen } from "../screens/LoginScreen";
 import { InvoiceListScreen } from "../screens/InvoiceListScreen";
 import { InvoiceDraftScreen } from "../screens/InvoiceDraftScreen";
 import { GibService } from "../services/gib";
+import { FirmProfileScreen } from "../screens/treatment/FirmProfileScreen";
 
 export type RootStackParamList = {
   Login: undefined;
   InvoiceList: undefined;
   InvoiceDraft: undefined;
+  FirmProfile: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -39,6 +41,7 @@ export function AppNavigator({
           Login: "login",
           InvoiceList: "invoices",
           InvoiceDraft: "draft",
+          FirmProfile: "firm-profile",
         },
       },
     }),
@@ -85,6 +88,9 @@ export function AppNavigator({
                 {({ navigation }) => (
                   <InvoiceDraftScreen gib={gib} onBack={() => navigation.goBack()} />
                 )}
+              </Stack.Screen>
+              <Stack.Screen name="FirmProfile">
+                {({ navigation }) => <FirmProfileScreen onBack={() => navigation.goBack()} />}
               </Stack.Screen>
             </>
           )}

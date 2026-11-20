@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, Text, TextInput, View } from "react-native";
 
+import { searchBuyers } from "../../../modules/buyers/buyerRepository";
+import type { TaxpayerInfo } from "../../../services/gib/gibTaxpayerService";
 import { Field, SegmentedControl } from "../../../ui";
 import type { BuyerType } from "../types";
 import type { InvoiceDraftFormController } from "../hooks/useInvoiceDraftForm";
@@ -10,12 +12,24 @@ import { styles } from "../styles";
 /** e-Arşivde TCKN'si bilinmeyen nihai tüketiciler için kullanılan değer. */
 const UNKNOWN_TCKN = "11111111111";
 
+type LookupState = "idle" | "searching" | "saved" | "gib" | "notFound";
+
+const LOOKUP_MESSAGES: Record<LookupState, string> = {
+  idle: "",
+  searching: "Bilgiler GİB'den getiriliyor…",
+  saved: "Kayıtlı alıcı bilgileri dolduruldu.",
+  gib: "Bilgiler GİB'den dolduruldu. Adresi kontrol edin.",
+  notFound: "Bu numarayla bilgi bulunamadı; elle doldurun.",
+};
+
 type Props = {
   form: InvoiceDraftFormController;
   loading: boolean;
+  /** VKN/TCKN ile GİB'den unvan/ad-soyad ve vergi dairesi getirir. */
+  lookupTaxpayer?: (vknTckn: string) => Promise<TaxpayerInfo | null>;
 };
 
-export function BuyerCard({ form, loading }: Props) {
+export function BuyerCard({ form, loading, lookupTaxpayer }: Props) {
   const {
     recentBuyers,
     searchQuery,
@@ -25,9 +39,70 @@ export function BuyerCard({ form, loading }: Props) {
   } = useBuyerMemory();
 
   const [showSearch, setShowSearch] = useState(false);
+  const [lookupState, setLookupState] = useState<LookupState>("idle");
+  const lastLookup = useRef("");
   const searchRef = useRef<TextInput | null>(null);
   const errors = form.fieldErrors;
   const isCorporate = form.buyerType === "corporate";
+
+  // Numara tamamlanınca önce kayıtlı alıcılara, yoksa GİB'e bakıp alanları doldurur.
+  // Kullanıcının elle yazdığı alanların üzerine yazılmaz.
+  useEffect(() => {
+    const number = form.vknTckn;
+    const expectedLength = isCorporate ? 10 : 11;
+
+    if (number.length !== expectedLength || number === UNKNOWN_TCKN) {
+      lastLookup.current = "";
+      setLookupState("idle");
+      return;
+    }
+    if (lastLookup.current === number) {
+      return;
+    }
+    lastLookup.current = number;
+
+    const stillCurrent = () => lastLookup.current === number;
+
+    (async () => {
+      const saved = (await searchBuyers(number, 5).catch(() => [])).find(
+        (buyer) => buyer.vknTckn === number
+      );
+      if (!stillCurrent()) return;
+      if (saved) {
+        applyBuyerToForm(saved);
+        setLookupState("saved");
+        return;
+      }
+
+      if (!lookupTaxpayer) {
+        setLookupState("idle");
+        return;
+      }
+
+      setLookupState("searching");
+      const info = await lookupTaxpayer(number);
+      if (!stillCurrent()) return;
+
+      if (!info) {
+        setLookupState("notFound");
+        return;
+      }
+
+      const personName = [info.adi, info.soyadi].filter(Boolean).join(" ");
+      if (isCorporate) {
+        if (!form.aliciUnvan.trim()) form.setAliciUnvan(info.unvan || personName);
+      } else {
+        if (!form.aliciAdi.trim()) form.setAliciAdi(info.adi);
+        if (!form.aliciSoyadi.trim()) form.setAliciSoyadi(info.soyadi);
+      }
+      if (!form.vergiDairesi.trim() && info.vergiDairesi) {
+        form.setVergiDairesi(info.vergiDairesi);
+      }
+      setLookupState("gib");
+    })();
+    // Yalnızca numara veya alıcı tipi değişince sorgulanır.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.vknTckn, isCorporate]);
 
   useEffect(() => {
     if (showSearch) {
@@ -141,6 +216,12 @@ export function BuyerCard({ form, loading }: Props) {
         error={errors.vknTckn}
         editable={!loading}
       />
+
+      {lookupState !== "idle" ? (
+        <Text style={styles.lookupHint} accessibilityLiveRegion="polite">
+          {LOOKUP_MESSAGES[lookupState]}
+        </Text>
+      ) : null}
 
       {!isCorporate && form.vknTckn !== UNKNOWN_TCKN ? (
         <Pressable

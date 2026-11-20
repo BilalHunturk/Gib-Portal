@@ -83,7 +83,11 @@ export function InvoiceDraftScreen({ gib, onBack }: Props) {
       >
         <DraftHeader loading={loading} onBack={onBack} />
 
-        <BuyerCard form={form} loading={loading} />
+        <BuyerCard
+          form={form}
+          loading={loading}
+          lookupTaxpayer={(vknTckn) => gib.lookupTaxpayer(vknTckn)}
+        />
         <AddressCard form={form} />
         <LineItemsCard form={form} loading={loading} />
         <TotalsCard totals={form.totals} />

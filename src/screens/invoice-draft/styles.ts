@@ -172,6 +172,10 @@ export const styles = StyleSheet.create({
   recentBuyers: {
     gap: spacing.sm,
   },
+  lookupHint: {
+    color: colors.textMuted,
+    fontSize: 13,
+  },
   summaryRow: {
     flexDirection: "row",
     justifyContent: "space-between",

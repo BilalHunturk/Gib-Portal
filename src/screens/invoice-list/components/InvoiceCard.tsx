@@ -1,4 +1,4 @@
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 
 import { GibDocument, isApprovedStatus } from "../../../models/gibDocument";
 import { Badge, Button } from "../../../ui";
@@ -15,6 +15,9 @@ type InvoiceCardProps = {
   onOpenPdf: () => void;
   onSharePdf: () => void;
   onApprove: () => void;
+  /** Toplu onay için seçili mi (yalnızca onaylanabilir belgelerde gösterilir). */
+  selected?: boolean;
+  onToggleSelect?: () => void;
 };
 
 function statusBadge(status: string) {
@@ -34,6 +37,8 @@ export function InvoiceCard({
   onOpenPdf,
   onSharePdf,
   onApprove,
+  selected = false,
+  onToggleSelect,
 }: InvoiceCardProps) {
   const actionsDisabled = loading || actionState.isBusy;
   const canApprove = Boolean(document.ettn) && !isApprovedStatus(document.onayDurumu);
@@ -42,9 +47,26 @@ export function InvoiceCard({
     .join(" · ");
 
   return (
-    <View style={styles.item}>
+    <View style={[styles.item, selected && styles.itemSelected]}>
       <View style={styles.itemTop}>
-        <Text style={styles.itemNumber}>{document.belgeNo || "Belge no yok"}</Text>
+        {canApprove && onToggleSelect ? (
+          <Pressable
+            onPress={onToggleSelect}
+            disabled={actionsDisabled}
+            hitSlop={10}
+            style={styles.selectRow}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: selected, disabled: actionsDisabled }}
+            accessibilityLabel="Toplu onay için seç"
+          >
+            <View style={[styles.checkbox, selected && styles.checkboxChecked]}>
+              {selected ? <Text style={styles.checkboxMark}>✓</Text> : null}
+            </View>
+            <Text style={styles.itemNumber}>{document.belgeNo || "Belge no yok"}</Text>
+          </Pressable>
+        ) : (
+          <Text style={styles.itemNumber}>{document.belgeNo || "Belge no yok"}</Text>
+        )}
         {statusBadge(document.onayDurumu)}
       </View>
 

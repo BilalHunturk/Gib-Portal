@@ -18,7 +18,7 @@ import {
 } from "../domain/invoiceDraftValidation";
 
 export function useInvoiceDraftForm() {
-  const [buyerType, setBuyerType] = useState<BuyerType>("person");
+  const [buyerType, setBuyerType] = useState<BuyerType>("corporate"); // Firma ağırlıklı olarak kurumsal müşterilerle çalışıyor.
 
   const [vknTckn, setVknTckn] = useState("");
   const [aliciUnvan, setAliciUnvan] = useState("");

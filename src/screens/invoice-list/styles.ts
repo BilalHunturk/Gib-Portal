@@ -184,6 +184,51 @@ export const styles = StyleSheet.create({
     gap: spacing.sm,
     marginTop: spacing.xs,
   },
+  itemSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+  },
+
+  // Toplu onay seçimi
+  selectRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    flexShrink: 1,
+  },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  checkboxChecked: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  checkboxMark: {
+    color: colors.onPrimary,
+    fontWeight: "800",
+    fontSize: 14,
+    lineHeight: 16,
+  },
+  selectAll: {
+    alignSelf: "flex-start",
+    minHeight: touchTarget,
+    justifyContent: "center",
+  },
+  selectAllText: {
+    color: colors.primary,
+    fontWeight: "700",
+  },
+  bulkBar: {
+    flexDirection: "row",
+    gap: spacing.sm,
+  },
 
   // Yeni fatura butonu
   fabWrap: {

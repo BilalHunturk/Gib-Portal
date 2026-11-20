@@ -5,6 +5,7 @@ import { GibInvoiceService } from "./gibInvoiceService";
 import { GibPdfService } from "./gibPdfService";
 import { GibQrService } from "./gibQrService";
 import { GibSignService, SmsCodeRequest } from "./gibSignService";
+import { GibTaxpayerService, TaxpayerInfo } from "./gibTaxpayerService";
 
 import { GibDocument, isApprovedStatus } from "../../models/gibDocument";
 import {
@@ -27,6 +28,7 @@ export class GibService {
   private pdfService: GibPdfService;
   private qrService: GibQrService;
   private signService: GibSignService;
+  private taxpayerService: GibTaxpayerService;
 
   constructor() {
     this.client = new GibClient();
@@ -43,6 +45,12 @@ export class GibService {
       this.documentService.getIssuedDocuments(gibDate, gibDate)
     );
     this.signService = new GibSignService(this.client);
+    this.taxpayerService = new GibTaxpayerService(this.client);
+  }
+
+  /** VKN/TCKN ile unvan veya ad-soyad ve vergi dairesini getirir; bulunamazsa null. */
+  lookupTaxpayer(vknTckn: string): Promise<TaxpayerInfo | null> {
+    return this.taxpayerService.lookup(vknTckn);
   }
 
   get isLoggedIn(): boolean {

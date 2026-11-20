@@ -11,8 +11,11 @@ import {
   View,
 } from "react-native";
 
+import * as Clipboard from "expo-clipboard";
+
 import { GibDocument } from "../../models/gibDocument";
 import { GibService } from "../../services/gib";
+import { extractSmsCode } from "./smsCode";
 import { useSmsApproval } from "./useSmsApproval";
 
 type Props = {
@@ -71,6 +74,18 @@ export function SmsApprovalModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
+  async function pasteCode() {
+    try {
+      const text = await Clipboard.getStringAsync();
+      const code = extractSmsCode(text);
+      if (code) {
+        approval.setCode(code);
+      }
+    } catch {
+      // Pano okunamazsa kullanıcı kodu elle yazmaya devam eder.
+    }
+  }
+
   function handleClose() {
     if (approval.busy) {
       return;
@@ -82,7 +97,9 @@ export function SmsApprovalModal({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
       <KeyboardAvoidingView
         style={styles.overlay}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        // Android'de Modal penceresi klavyeyle küçülmüyor; "height" olmadan
+        // alttaki kart (ve kod kutusu) klavyenin arkasında kalıyor.
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <View style={styles.card}>
           <View style={styles.header}>
@@ -116,28 +133,36 @@ export function SmsApprovalModal({
                 göründüğü gibi, büyük/küçük harfe dikkat ederek girin.
               </Text>
 
-              <TextInput
-                style={styles.codeInput}
-                value={approval.code}
-                // GİB kodu harf de içerebiliyor; sadece boşlukları atıyoruz.
-                onChangeText={(text) => approval.setCode(text.replace(/\s+/g, ""))}
-                placeholder="SMS kodu"
-                // Normal harf klavyesi. "visible-password" kullanmıyoruz: React Native
-                // Android'de bu değerle metin sınıfını düşürüyor (inputType sınıfı 0) ve
-                // bazı klavyeler (ör. Samsung) sadece rakam gösteriyor.
-                keyboardType="default"
-                autoCapitalize="none"
-                autoCorrect={false}
-                spellCheck={false}
-                textContentType="oneTimeCode"
-                // Android'de OTP ipucu bazı klavyeleri rakam düzenine geçirebiliyor.
-                autoComplete={Platform.OS === "ios" ? "one-time-code" : "off"}
-                importantForAutofill="no"
-                maxLength={12}
-                autoFocus
-                editable={!approval.busy}
-                onSubmitEditing={approval.approve}
-              />
+              <View style={styles.codeRow}>
+                <TextInput
+                  style={styles.codeInput}
+                  value={approval.code}
+                  // GİB kodu harf de içerebiliyor; sadece boşlukları atıyoruz.
+                  onChangeText={(text) => approval.setCode(text.replace(/\s+/g, ""))}
+                  placeholder="Kod"
+                  // Samsung klavyesinde harf düzeninde açılan arama kutusuyla aynı
+                  // sade ayarlar. OTP/otomatik doldurma ipuçları ve spellCheck
+                  // kaldırıldı: Samsung bunlarla kutuyu kod alanı sayıp rakam
+                  // düzenine geçebiliyor. Büyük/küçük harf korunsun diye
+                  // autoCapitalize kapalı.
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  {...(Platform.OS === "ios" ? { textContentType: "oneTimeCode" as const } : null)}
+                  maxLength={12}
+                  autoFocus
+                  editable={!approval.busy}
+                  onSubmitEditing={approval.approve}
+                  accessibilityLabel="SMS onay kodu"
+                />
+                <Pressable
+                  style={[styles.pasteButton, approval.busy && styles.disabled]}
+                  onPress={pasteCode}
+                  disabled={approval.busy}
+                  accessibilityLabel="Kodu panodan yapıştır"
+                >
+                  <Text style={styles.pasteText}>Yapıştır</Text>
+                </Pressable>
+              </View>
 
               <Pressable
                 onPress={approval.sendCode}
@@ -283,7 +308,24 @@ const styles = StyleSheet.create({
   hint: {
     color: "#555",
   },
+  codeRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 10,
+  },
+  pasteButton: {
+    borderWidth: 1,
+    borderColor: "#1f6feb",
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    justifyContent: "center",
+  },
+  pasteText: {
+    color: "#1f6feb",
+    fontWeight: "700",
+  },
   codeInput: {
+    flex: 1,
     borderWidth: 1,
     borderColor: "#ccd3dd",
     borderRadius: 12,

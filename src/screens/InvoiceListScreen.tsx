@@ -1,7 +1,7 @@
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import dayjs from "dayjs";
 import React, { useEffect, useMemo, useState } from "react";
-import { Alert, FlatList, RefreshControl, Text, TextInput, View } from "react-native";
+import { Alert, FlatList, Pressable, RefreshControl, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GibDocument } from "../models/gibDocument";
@@ -21,6 +21,11 @@ import {
   filterDocuments,
   formatDateRange,
 } from "./invoice-list/domain/invoiceListFilter";
+import {
+  approvableDocuments,
+  selectedDocuments,
+  toggleSelection,
+} from "./invoice-list/domain/invoiceSelection";
 import { useInvoiceList } from "./invoice-list/hooks/useInvoiceList";
 import { useInvoiceListPdfActions } from "./invoice-list/hooks/useInvoiceListPdfActions";
 import { styles } from "./invoice-list/styles";
@@ -40,7 +45,9 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft }: Props) {
 
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
-  const [approvalTarget, setApprovalTarget] = useState<GibDocument | null>(null);
+  // Onay modalına gidecek belgeler: tek kart için 1, toplu onayda seçilenler.
+  const [approvalTargets, setApprovalTargets] = useState<GibDocument[] | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
     pdfActions.clearPdfCache();
@@ -53,6 +60,37 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft }: Props) {
     [list.documents, query, status]
   );
   const counts = useMemo(() => countByStatus(list.documents, query), [list.documents, query]);
+
+  const visibleApprovable = useMemo(
+    () => approvableDocuments(visibleDocuments),
+    [visibleDocuments]
+  );
+  // Seçim, listede hâlâ onaylanabilir duran belgelerle sınırlı tutulur.
+  const selection = useMemo(
+    () => selectedDocuments(list.documents, selectedIds),
+    [list.documents, selectedIds]
+  );
+  const allVisibleSelected =
+    visibleApprovable.length > 0 && visibleApprovable.every((doc) => selectedIds.has(doc.ettn));
+
+  function toggleSelectAllVisible() {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const doc of visibleApprovable) {
+        if (allVisibleSelected) {
+          next.delete(doc.ettn);
+        } else {
+          next.add(doc.ettn);
+        }
+      }
+      return next;
+    });
+  }
+
+  function handleApproved(updated: GibDocument[]) {
+    list.replaceDocuments(updated);
+    setSelectedIds(new Set());
+  }
 
   const summary = `${formatDateRange(list.startDate, list.endDate)}${
     list.loading ? "" : ` · ${list.documents.length} belge`
@@ -111,6 +149,20 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft }: Props) {
             value={status}
             onChange={setStatus}
           />
+          {visibleApprovable.length > 1 ? (
+            <Pressable
+              style={styles.selectAll}
+              onPress={toggleSelectAllVisible}
+              disabled={list.loading}
+              accessibilityRole="button"
+            >
+              <Text style={styles.selectAllText}>
+                {allVisibleSelected
+                  ? "Seçimi kaldır"
+                  : `Tüm taslakları seç (${visibleApprovable.length})`}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -147,12 +199,31 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft }: Props) {
             actionState={pdfActions.getActionState(item)}
             onOpenPdf={() => pdfActions.openDocumentPdf(item)}
             onSharePdf={() => pdfActions.shareDocumentPdf(item)}
-            onApprove={() => setApprovalTarget(item)}
+            onApprove={() => setApprovalTargets([item])}
+            selected={selectedIds.has(item.ettn)}
+            onToggleSelect={() => setSelectedIds((prev) => toggleSelection(prev, item.ettn))}
           />
         )}
       />
 
-      {onCreateDraft ? (
+      {selection.length > 0 ? (
+        <View style={[styles.fabWrap, styles.bulkBar, { bottom: insets.bottom + spacing.lg }]}>
+          <Button
+            title="Vazgeç"
+            variant="secondary"
+            onPress={() => setSelectedIds(new Set())}
+            disabled={list.loading}
+          />
+          <Button
+            title={`Seçilenleri onayla (${selection.length})`}
+            variant="success"
+            onPress={() => setApprovalTargets(selection)}
+            disabled={list.loading || pdfActions.isBusy}
+            flex
+            style={styles.fab}
+          />
+        </View>
+      ) : onCreateDraft ? (
         <View style={[styles.fabWrap, { bottom: insets.bottom + spacing.lg }]}>
           <Button
             title="+ Yeni fatura"
@@ -163,13 +234,13 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft }: Props) {
         </View>
       ) : null}
 
-      {approvalTarget ? (
+      {approvalTargets ? (
         <SmsApprovalModal
           visible
           gib={gib}
-          documents={[approvalTarget]}
-          onClose={() => setApprovalTarget(null)}
-          onApproved={list.replaceDocuments}
+          documents={approvalTargets}
+          onClose={() => setApprovalTargets(null)}
+          onApproved={handleApproved}
         />
       ) : null}
     </View>

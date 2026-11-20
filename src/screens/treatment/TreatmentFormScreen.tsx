@@ -1,5 +1,6 @@
 import * as Crypto from "expo-crypto";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -108,16 +109,25 @@ export function TreatmentFormScreen({ gib, formId, onBack, onOpenProfile, onGoSi
   const dirty = useRef(false);
   const lastLookup = useRef("");
 
-  // Yükle
+  // Ayarlar ekranından (ilaç, firma bilgisi, hazır listeler) dönünce tazelenir.
+  useFocusEffect(
+    useCallback(() => {
+      (async () => {
+        await initTreatmentTables();
+        setProfile(await getFirmProfile());
+        setCatalog(await listBiocides());
+        setZararlilar(await getSetting(SETTING_KEYS.hedefZararlilar, DEFAULT_ZARARLILAR));
+        setOneriMetinleri(await getSetting(SETTING_KEYS.oneriMetinleri, DEFAULT_ONERILER));
+        setRecent(await getRecentBuyers(8));
+      })().catch((err) => console.warn("ayarlar okunamadı", err));
+    }, [])
+  );
+
+  // Formu yükle (yalnızca bir kez)
   useEffect(() => {
     (async () => {
       await initTreatmentTables();
       const p = await getFirmProfile();
-      setProfile(p);
-      setCatalog(await listBiocides());
-      setZararlilar(await getSetting(SETTING_KEYS.hedefZararlilar, DEFAULT_ZARARLILAR));
-      setOneriMetinleri(await getSetting(SETTING_KEYS.oneriMetinleri, DEFAULT_ONERILER));
-      setRecent(await getRecentBuyers(8));
 
       const existing = formId ? await getForm(formId) : null;
       if (existing && existing.status !== "draft") {

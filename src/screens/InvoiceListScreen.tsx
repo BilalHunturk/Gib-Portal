@@ -1,6 +1,6 @@
 import customParseFormat from "dayjs/plugin/customParseFormat";
 import dayjs from "dayjs";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, Pressable, RefreshControl, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -87,6 +87,17 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft, onOpenTreatmen
       return next;
     });
   }
+
+  // Kart geri çağrıları sabit kalır; seçim değişince yalnızca o kart yeniden çizilir.
+  const handlers = useRef({ pdfActions });
+  handlers.current = { pdfActions };
+  const openPdf = useCallback((doc: GibDocument) => handlers.current.pdfActions.openDocumentPdf(doc), []);
+  const sharePdf = useCallback((doc: GibDocument) => handlers.current.pdfActions.shareDocumentPdf(doc), []);
+  const approveOne = useCallback((doc: GibDocument) => setApprovalTargets([doc]), []);
+  const toggleOne = useCallback(
+    (doc: GibDocument) => setSelectedIds((prev) => toggleSelection(prev, doc.ettn)),
+    []
+  );
 
   function handleApproved(updated: GibDocument[]) {
     list.replaceDocuments(updated);
@@ -194,18 +205,23 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft, onOpenTreatmen
         refreshControl={
           <RefreshControl refreshing={list.loading} onRefresh={list.loadDocuments} />
         }
-        renderItem={({ item }) => (
-          <InvoiceCard
-            document={item}
-            loading={list.loading}
-            actionState={pdfActions.getActionState(item)}
-            onOpenPdf={() => pdfActions.openDocumentPdf(item)}
-            onSharePdf={() => pdfActions.shareDocumentPdf(item)}
-            onApprove={() => setApprovalTargets([item])}
-            selected={selectedIds.has(item.ettn)}
-            onToggleSelect={() => setSelectedIds((prev) => toggleSelection(prev, item.ettn))}
-          />
-        )}
+        renderItem={({ item }) => {
+          const state = pdfActions.getActionState(item);
+          return (
+            <InvoiceCard
+              document={item}
+              loading={list.loading}
+              isOpening={state.isOpening}
+              isSharing={state.isSharing}
+              isBusy={state.isBusy}
+              onOpenPdf={openPdf}
+              onSharePdf={sharePdf}
+              onApprove={approveOne}
+              selected={selectedIds.has(item.ettn)}
+              onToggleSelect={toggleOne}
+            />
+          );
+        }}
       />
 
       {selection.length > 0 ? (

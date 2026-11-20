@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 
 import { GibDocument, isApprovedStatus } from "../../../models/gibDocument";
@@ -7,17 +8,16 @@ import { styles } from "../styles";
 type InvoiceCardProps = {
   document: GibDocument;
   loading: boolean;
-  actionState: {
-    isOpening: boolean;
-    isSharing: boolean;
-    isBusy: boolean;
-  };
-  onOpenPdf: () => void;
-  onSharePdf: () => void;
-  onApprove: () => void;
+  isOpening: boolean;
+  isSharing: boolean;
+  isBusy: boolean;
+  /** Geri çağrılar belgeyi alır; ekran bunları sabit tutar ki kartlar boşuna yeniden çizilmesin. */
+  onOpenPdf: (doc: GibDocument) => void;
+  onSharePdf: (doc: GibDocument) => void;
+  onApprove: (doc: GibDocument) => void;
   /** Toplu onay için seçili mi (yalnızca onaylanabilir belgelerde gösterilir). */
   selected?: boolean;
-  onToggleSelect?: () => void;
+  onToggleSelect?: (doc: GibDocument) => void;
 };
 
 function statusBadge(status: string) {
@@ -30,28 +30,34 @@ function statusBadge(status: string) {
   return <Badge label={status || "Taslak"} tone="warning" />;
 }
 
-export function InvoiceCard({
+export const InvoiceCard = memo(function InvoiceCard({
   document,
   loading,
-  actionState,
+  isOpening,
+  isSharing,
+  isBusy,
   onOpenPdf,
   onSharePdf,
   onApprove,
   selected = false,
   onToggleSelect,
 }: InvoiceCardProps) {
-  const actionsDisabled = loading || actionState.isBusy;
+  const actionsDisabled = loading || isBusy;
   const canApprove = Boolean(document.ettn) && !isApprovedStatus(document.onayDurumu);
   const meta = [document.tarih?.replace(/-/g, "."), document.tutar && `${document.tutar} TL`]
     .filter(Boolean)
     .join(" · ");
 
   return (
-    <View style={[styles.item, selected && styles.itemSelected]}>
+    <Pressable
+      style={[styles.item, selected && styles.itemSelected]}
+      onPress={canApprove && onToggleSelect ? () => onToggleSelect(document) : undefined}
+      disabled={!canApprove || !onToggleSelect || actionsDisabled}
+    >
       <View style={styles.itemTop}>
         {canApprove && onToggleSelect ? (
           <Pressable
-            onPress={onToggleSelect}
+            onPress={() => onToggleSelect(document)}
             disabled={actionsDisabled}
             hitSlop={10}
             style={styles.selectRow}
@@ -80,8 +86,8 @@ export function InvoiceCard({
           size="sm"
           variant="ghost"
           title="PDF"
-          onPress={onOpenPdf}
-          loading={actionState.isOpening}
+          onPress={() => onOpenPdf(document)}
+          loading={isOpening}
           disabled={actionsDisabled}
           flex
           accessibilityLabel="PDF görüntüle"
@@ -90,8 +96,8 @@ export function InvoiceCard({
           size="sm"
           variant="ghost"
           title="Paylaş"
-          onPress={onSharePdf}
-          loading={actionState.isSharing}
+          onPress={() => onSharePdf(document)}
+          loading={isSharing}
           disabled={actionsDisabled}
           flex
           accessibilityLabel="PDF paylaş"
@@ -101,13 +107,13 @@ export function InvoiceCard({
             size="sm"
             variant="successOutline"
             title="Onayla"
-            onPress={onApprove}
+            onPress={() => onApprove(document)}
             disabled={actionsDisabled}
             flex
             accessibilityLabel="SMS ile onayla"
           />
         ) : null}
       </View>
-    </View>
+    </Pressable>
   );
-}
+});

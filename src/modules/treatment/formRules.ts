@@ -1,0 +1,144 @@
+import { nextFormNumber } from "./formNumber";
+import type { FirmProfile, TreatmentForm } from "./treatment.types";
+
+export type FormErrorField =
+  | "musteri"
+  | "uygulamaAdresi"
+  | "uygulayicilar"
+  | "biocides"
+  | "uygulamaSekilleri"
+  | "digerSekilAciklama"
+  | "hedefZararli"
+  | "tarih"
+  | "baslangicSaati"
+  | "bitisSaati"
+  | "daireSayisi"
+  | "alanM2"
+  | "oneriler"
+  | "yetkiliAdi"
+  | "musteriImza"
+  | "firmProfile";
+
+export type FormErrors = Partial<Record<FormErrorField, string>>;
+
+const REQUIRED = "Zorunlu alan";
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+const blank = (value: string | undefined) => !value || !value.trim();
+
+/** Formun imzaya geçmeden önce dolması gereken alanları (imza hariç). */
+export function validateForDraft(form: TreatmentForm, profile: FirmProfile | null): FormErrors {
+  const errors: FormErrors = {};
+
+  if (!profile || [profile.firmaAdi, profile.adres, profile.mesulMudur, profile.izinTarihi, profile.izinSayisi, profile.ekipSorumlusu].some(blank)) {
+    errors.firmProfile = "Firma bilgileri eksik (izin tarih/sayı, mesul müdür…)";
+  }
+  if (blank(form.musteriAdi) || blank(form.buyerVknTckn)) errors.musteri = REQUIRED;
+  if (blank(form.uygulamaAdresi)) errors.uygulamaAdresi = REQUIRED;
+  if (blank(form.uygulayicilar)) errors.uygulayicilar = REQUIRED;
+  if (form.biocides.length === 0) errors.biocides = "En az bir ilaç seçin";
+  if (form.uygulamaSekilleri.length === 0) errors.uygulamaSekilleri = "Uygulama şeklini seçin";
+  if (form.uygulamaSekilleri.includes("diger") && blank(form.digerSekilAciklama)) {
+    errors.digerSekilAciklama = "Diğer uygulama şeklini yazın";
+  }
+  if (blank(form.hedefZararli)) errors.hedefZararli = REQUIRED;
+  if (!DATE.test(form.tarih ?? "")) errors.tarih = REQUIRED;
+  if (!TIME.test(form.baslangicSaati ?? "")) errors.baslangicSaati = "Saat SS:DD olmalı";
+  if (!TIME.test(form.bitisSaati ?? "")) {
+    errors.bitisSaati = "Saat SS:DD olmalı";
+  } else if (TIME.test(form.baslangicSaati ?? "") && form.bitisSaati <= form.baslangicSaati) {
+    errors.bitisSaati = "Bitiş saati başlangıçtan sonra olmalı";
+  }
+  if (form.yerTuru === "mesken" && blank(form.daireSayisi)) errors.daireSayisi = REQUIRED;
+  if (blank(form.alanM2)) errors.alanM2 = REQUIRED;
+  if (blank(form.oneriler)) errors.oneriler = REQUIRED;
+
+  return errors;
+}
+
+/** İmzalanabilir mi? Boş nesne = evet. */
+export function validateForSigning(form: TreatmentForm, profile: FirmProfile | null): FormErrors {
+  const errors = validateForDraft(form, profile);
+  if (blank(form.yetkiliAdi)) errors.yetkiliAdi = "Yetkilinin adını yazın";
+  if (blank(form.musteriImzaPng)) errors.musteriImza = "Müşteri imzası gerekli";
+  return errors;
+}
+
+export function assertEditable(form: TreatmentForm): void {
+  if (form.status !== "draft") {
+    throw new Error("İmzalı form değiştirilemez");
+  }
+}
+
+export type LockInput = {
+  profile: FirmProfile;
+  existingNumbers: string[];
+  yetkiliAdi: string;
+  musteriImzaPng: string;
+  now: Date;
+};
+
+/** İmzalı, numaralı, değişmez form üretir; form geçersizse hata fırlatır. */
+export function lockForm(form: TreatmentForm, input: LockInput): TreatmentForm {
+  assertEditable(form);
+
+  const candidate: TreatmentForm = {
+    ...form,
+    yetkiliAdi: input.yetkiliAdi.trim(),
+    musteriImzaPng: input.musteriImzaPng,
+  };
+
+  const errors = validateForSigning(candidate, input.profile);
+  const first = Object.values(errors)[0];
+  if (first) {
+    throw new Error(first);
+  }
+
+  const iso = input.now.toISOString();
+  return {
+    ...candidate,
+    status: "signed",
+    formNo: nextFormNumber(input.now.getFullYear(), input.existingNumbers),
+    signedAt: iso,
+    updatedAt: iso,
+    firmSnapshot: input.profile,
+  };
+}
+
+/**
+ * Düzeltme: eski form silinmez, "iptal" olur ve yenisine bağlanır. Yeni form,
+ * imza/numara/fatura/PDF olmadan eski bilgilerle dolu bir taslaktır.
+ */
+export function cancelAndReplace(
+  old: TreatmentForm,
+  newId: string,
+  now: Date
+): { cancelled: TreatmentForm; replacement: TreatmentForm } {
+  const iso = now.toISOString();
+
+  const {
+    formNo: _formNo,
+    signedAt: _signedAt,
+    yetkiliAdi: _yetkili,
+    musteriImzaPng: _imza,
+    firmSnapshot: _snapshot,
+    invoiceEttn: _ettn,
+    invoiceBelgeNo: _belgeNo,
+    pdfPath: _pdf,
+    replacedById: _replacedBy,
+    ...rest
+  } = old;
+
+  return {
+    cancelled: { ...old, status: "cancelled", replacedById: newId, updatedAt: iso },
+    replacement: {
+      ...rest,
+      id: newId,
+      status: "draft",
+      replacesId: old.id,
+      createdAt: iso,
+      updatedAt: iso,
+    },
+  };
+}

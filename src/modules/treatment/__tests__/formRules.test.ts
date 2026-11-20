@@ -1,0 +1,177 @@
+import {
+  assertEditable,
+  cancelAndReplace,
+  lockForm,
+  validateForSigning,
+} from "../formRules";
+import type { FirmProfile, TreatmentForm } from "../treatment.types";
+
+function profile(extra: Partial<FirmProfile> = {}): FirmProfile {
+  return {
+    firmaAdi: "SAMSUN İLAÇLAMA ve DEZENFEKTE HİZMETLERİ",
+    adres: "Saitbey Mh. Bağdat Cd. No: 78/56 İlkadım/SAMSUN",
+    mesulMudur: "Ali ALTUNTAŞ",
+    uygulayicilar: "Hande Nur ÖZTÜRK",
+    telefon: "0541 856 61 53",
+    izinTarihi: "03.03.2023",
+    izinSayisi: "123",
+    ekipSorumlusu: "İsmail Hakkı ÖZTÜRK",
+    ...extra,
+  };
+}
+
+function validForm(extra: Partial<TreatmentForm> = {}): TreatmentForm {
+  return {
+    id: "f1",
+    status: "draft",
+    createdAt: "2026-11-20T09:00:00.000Z",
+    updatedAt: "2026-11-20T09:00:00.000Z",
+    buyerVknTckn: "1234567890",
+    musteriAdi: "İLBAR RESTAURANT LTD. ŞTİ.",
+    uygulamaAdresi: "Atakum / Samsun",
+    uygulayicilar: "Hande Nur ÖZTÜRK",
+    biocides: [
+      {
+        biocideId: "b1",
+        ticariAd: "Deltacide",
+        ruhsatTarihi: "01.01.2024",
+        ruhsatSayisi: "2024/12",
+        aktifMadde: "Deltamethrin",
+        antidot: "Semptomatik tedavi",
+        ambalajMiktari: "1 lt",
+      },
+    ],
+    uygulamaSekilleri: ["ulv"],
+    hedefZararli: "Hamamböceği",
+    tarih: "2026-11-20",
+    baslangicSaati: "10:00",
+    bitisSaati: "11:00",
+    yerTuru: "isyeri",
+    alanM2: "150",
+    oneriler: "2 saat havalandırın.",
+    yetkiliAdi: "Mehmet YILMAZ",
+    musteriImzaPng: "data:image/png;base64,AAAA",
+    ...extra,
+  };
+}
+
+const now = new Date("2026-11-20T11:05:00.000Z");
+
+describe("validateForSigning", () => {
+  it("accepts a complete form", () => {
+    expect(validateForSigning(validForm(), profile())).toEqual({});
+  });
+
+  it("requires daire sayısı only for mesken", () => {
+    expect(validateForSigning(validForm({ yerTuru: "mesken", daireSayisi: "" }), profile())).toHaveProperty(
+      "daireSayisi"
+    );
+    expect(validateForSigning(validForm({ yerTuru: "isyeri", daireSayisi: "" }), profile())).toEqual({});
+  });
+
+  it("requires at least one biocide and one method", () => {
+    const errors = validateForSigning(validForm({ biocides: [], uygulamaSekilleri: [] }), profile());
+    expect(errors).toHaveProperty("biocides");
+    expect(errors).toHaveProperty("uygulamaSekilleri");
+  });
+
+  it("requires an explanation when DİĞER is ticked", () => {
+    expect(
+      validateForSigning(validForm({ uygulamaSekilleri: ["diger"], digerSekilAciklama: " " }), profile())
+    ).toHaveProperty("digerSekilAciklama");
+  });
+
+  it("requires bitiş after başlangıç", () => {
+    expect(
+      validateForSigning(validForm({ baslangicSaati: "14:00", bitisSaati: "13:30" }), profile())
+    ).toHaveProperty("bitisSaati");
+  });
+
+  it("requires the core Ek-1 fields", () => {
+    const errors = validateForSigning(
+      validForm({ musteriAdi: "", uygulamaAdresi: "", hedefZararli: "", alanM2: "", oneriler: "", uygulayicilar: "" }),
+      profile()
+    );
+    expect(Object.keys(errors)).toEqual(
+      expect.arrayContaining(["musteri", "uygulamaAdresi", "hedefZararli", "alanM2", "oneriler", "uygulayicilar"])
+    );
+  });
+
+  it("requires a customer signature", () => {
+    const errors = validateForSigning(validForm({ musteriImzaPng: "", yetkiliAdi: " " }), profile());
+    expect(errors).toHaveProperty("musteriImza");
+    expect(errors).toHaveProperty("yetkiliAdi");
+  });
+
+  it("requires a firm profile with izin tarih/sayı and mesul müdür", () => {
+    expect(validateForSigning(validForm(), null)).toHaveProperty("firmProfile");
+    expect(validateForSigning(validForm(), profile({ izinSayisi: "" }))).toHaveProperty("firmProfile");
+    expect(validateForSigning(validForm(), profile({ faks: "", web: "" }))).toEqual({});
+  });
+});
+
+describe("lockForm", () => {
+  it("assigns the next number and snapshots the profile", () => {
+    const p = profile();
+    const locked = lockForm(validForm({ yetkiliAdi: undefined, musteriImzaPng: undefined }), {
+      profile: p,
+      existingNumbers: ["2026-0041"],
+      yetkiliAdi: "Mehmet YILMAZ",
+      musteriImzaPng: "data:image/png;base64,BBBB",
+      now,
+    });
+
+    expect(locked).toMatchObject({
+      status: "signed",
+      formNo: "2026-0042",
+      signedAt: now.toISOString(),
+      updatedAt: now.toISOString(),
+      yetkiliAdi: "Mehmet YILMAZ",
+      musteriImzaPng: "data:image/png;base64,BBBB",
+      firmSnapshot: p,
+    });
+  });
+
+  it("throws when the form is invalid", () => {
+    expect(() =>
+      lockForm(validForm(), {
+        profile: profile(),
+        existingNumbers: [],
+        yetkiliAdi: "X",
+        musteriImzaPng: "",
+        now,
+      })
+    ).toThrow();
+  });
+});
+
+describe("assertEditable", () => {
+  it("throws for signed and cancelled forms", () => {
+    expect(() => assertEditable(validForm({ status: "signed" }))).toThrow("İmzalı form değiştirilemez");
+    expect(() => assertEditable(validForm({ status: "cancelled" }))).toThrow();
+    expect(() => assertEditable(validForm())).not.toThrow();
+  });
+});
+
+describe("cancelAndReplace", () => {
+  it("keeps the old form and links both ways", () => {
+    const old = validForm({
+      status: "signed",
+      formNo: "2026-0007",
+      signedAt: now.toISOString(),
+      invoiceEttn: "E1",
+      pdfPath: "/x.pdf",
+      firmSnapshot: profile(),
+    });
+
+    const { cancelled, replacement } = cancelAndReplace(old, "f2", now);
+
+    expect(cancelled).toMatchObject({ id: "f1", status: "cancelled", replacedById: "f2", formNo: "2026-0007" });
+    expect(replacement).toMatchObject({ id: "f2", status: "draft", replacesId: "f1", musteriAdi: old.musteriAdi });
+    expect(replacement.formNo).toBeUndefined();
+    expect(replacement.musteriImzaPng).toBeUndefined();
+    expect(replacement.invoiceEttn).toBeUndefined();
+    expect(replacement.pdfPath).toBeUndefined();
+    expect(replacement.signedAt).toBeUndefined();
+  });
+});

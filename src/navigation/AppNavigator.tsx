@@ -9,6 +9,7 @@ import { InvoiceDraftScreen } from "../screens/InvoiceDraftScreen";
 import { GibService } from "../services/gib";
 import { FirmProfileScreen } from "../screens/treatment/FirmProfileScreen";
 import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
+import { TreatmentSignScreen } from "../screens/treatment/TreatmentSignScreen";
 
 export type RootStackParamList = {
   Login: undefined;
@@ -104,6 +105,16 @@ export function AppNavigator({
                     onBack={() => navigation.goBack()}
                     onOpenProfile={() => navigation.navigate("FirmProfile")}
                     onGoSign={(formId) => navigation.replace("TreatmentSign", { formId })}
+                  />
+                )}
+              </Stack.Screen>
+              <Stack.Screen name="TreatmentSign">
+                {({ navigation, route }) => (
+                  <TreatmentSignScreen
+                    formId={route.params.formId}
+                    onEdit={() => navigation.replace("TreatmentForm", { formId: route.params.formId })}
+                    onCutInvoice={() => navigation.navigate("InvoiceDraft")}
+                    onDone={() => navigation.goBack()}
                   />
                 )}
               </Stack.Screen>

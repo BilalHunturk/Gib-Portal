@@ -1,0 +1,47 @@
+import { lockForm } from "./formRules";
+import type { FirmProfile, TreatmentForm } from "./treatment.types";
+
+export type SignDeps = {
+  getForm: (id: string) => Promise<TreatmentForm | null>;
+  getFirmProfile: () => Promise<FirmProfile | null>;
+  allFormNumbers: () => Promise<string[]>;
+  saveForm: (form: TreatmentForm) => Promise<void>;
+  renderPdf: (form: TreatmentForm, profile: FirmProfile) => Promise<string>;
+  now: () => Date;
+};
+
+/**
+ * Formu imzalar: kilitler, numara verir ve PDF'ten ÖNCE kaydeder. Böylece PDF
+ * üretimi veya uygulama yarıda kalsa da imzalı form kaybolmaz; PDF sonra
+ * ensureFormPdf ile yeniden üretilebilir.
+ */
+export async function signForm(
+  formId: string,
+  input: { yetkiliAdi: string; musteriImzaPng: string },
+  deps: SignDeps
+): Promise<TreatmentForm> {
+  const form = await deps.getForm(formId);
+  if (!form) {
+    throw new Error("Form bulunamadı");
+  }
+
+  const profile = await deps.getFirmProfile();
+  if (!profile) {
+    throw new Error("Firma bilgileri eksik");
+  }
+
+  const locked = lockForm(form, {
+    profile,
+    existingNumbers: await deps.allFormNumbers(),
+    yetkiliAdi: input.yetkiliAdi,
+    musteriImzaPng: input.musteriImzaPng,
+    now: deps.now(),
+  });
+
+  await deps.saveForm(locked);
+
+  const pdfPath = await deps.renderPdf(locked, profile);
+  const withPdf = { ...locked, pdfPath };
+  await deps.saveForm(withPdf);
+  return withPdf;
+}

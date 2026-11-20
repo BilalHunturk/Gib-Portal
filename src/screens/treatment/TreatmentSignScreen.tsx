@@ -1,0 +1,160 @@
+import React, { useEffect, useState } from "react";
+import { Alert, Image, ScrollView, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { formatTrDate } from "../../modules/treatment/formHtml";
+import { renderTreatmentFormPdf } from "../../modules/treatment/formPdf";
+import { SignaturePad } from "../../modules/treatment/SignaturePad";
+import { signForm } from "../../modules/treatment/signForm";
+import {
+  allFormNumbers,
+  getFirmProfile,
+  getForm,
+  initTreatmentTables,
+  saveForm,
+} from "../../modules/treatment/treatmentDb";
+import type { TreatmentForm } from "../../modules/treatment/treatment.types";
+import { Button, Field, spacing } from "../../ui";
+import { openPdfFile, sharePdfFile } from "../../utils/pdfActions";
+import { ScreenHeader, Section, styles } from "./common";
+
+type Props = {
+  formId: string;
+  /** Formu düzenlemeye geri dön (yalnızca imzalanmadan önce). */
+  onEdit: () => void;
+  onCutInvoice: (formId: string) => void;
+  onDone: () => void;
+};
+
+export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Props) {
+  const insets = useSafeAreaInsets();
+  const [form, setForm] = useState<TreatmentForm | null>(null);
+  const [yetkiliAdi, setYetkiliAdi] = useState("");
+  const [imza, setImza] = useState("");
+  const [padOpen, setPadOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    (async () => {
+      await initTreatmentTables();
+      setForm(await getForm(formId));
+    })().catch((err) => setError(String(err?.message ?? err)));
+  }, [formId]);
+
+  async function sign() {
+    if (!yetkiliAdi.trim()) {
+      setError("Yetkilinin adını yazın.");
+      return;
+    }
+    if (!imza) {
+      setError("Müşteri imzası gerekli.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const signed = await signForm(formId, { yetkiliAdi, musteriImzaPng: imza }, {
+        getForm,
+        getFirmProfile,
+        allFormNumbers,
+        saveForm,
+        renderPdf: renderTreatmentFormPdf,
+        now: () => new Date(),
+      });
+      setForm(signed);
+    } catch (err: any) {
+      // İmza kaydedildiyse PDF arşivden yeniden üretilebilir.
+      const current = await getForm(formId).catch(() => null);
+      if (current && current.status === "signed") {
+        setForm(current);
+        Alert.alert("PDF üretilemedi", "Form imzalı olarak kaydedildi. PDF'i arşivden tekrar oluşturabilirsiniz.");
+      } else {
+        setError(err?.message ?? String(err));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function share() {
+    if (!form?.pdfPath) return;
+    try {
+      await sharePdfFile(form.pdfPath, "Formu paylaş");
+    } catch (err: any) {
+      Alert.alert("Paylaşılamadı", err?.message ?? String(err));
+    }
+  }
+
+  if (!form) {
+    return (
+      <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
+        <ScreenHeader title="İmza" onBack={onDone} />
+        {error ? <Text style={[styles.muted, { padding: spacing.lg }]}>{error}</Text> : null}
+      </View>
+    );
+  }
+
+  const signed = form.status === "signed";
+
+  return (
+    <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
+      <ScreenHeader
+        title={signed ? `Form ${form.formNo}` : "Müşteri İmzası"}
+        subtitle={signed ? "İmzalandı ve kaydedildi" : "İmzadan sonra form değiştirilemez"}
+        onBack={signed ? onDone : onEdit}
+      />
+
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Section title="Özet">
+          <Text style={{ fontWeight: "800", fontSize: 16 }}>{form.musteriAdi}</Text>
+          <Text style={styles.muted}>{form.uygulamaAdresi}</Text>
+          <Text style={styles.muted}>
+            {formatTrDate(form.tarih)} · {form.baslangicSaati}–{form.bitisSaati} · {form.hedefZararli}
+          </Text>
+          <Text style={styles.muted}>{form.biocides.map((b) => b.ticariAd).join(", ")}</Text>
+        </Section>
+
+        {signed ? (
+          <Section title="Paylaş">
+            <Button title="PDF'i aç" variant="ghost" onPress={() => form.pdfPath && openPdfFile(form.pdfPath)} disabled={!form.pdfPath} />
+            <Button title="Formu paylaş (WhatsApp…)" onPress={share} disabled={!form.pdfPath} />
+            {form.invoiceEttn ? (
+              <Text style={styles.muted}>Fatura kesildi: {form.invoiceBelgeNo || form.invoiceEttn}</Text>
+            ) : (
+              <Button title="Fatura kes" variant="success" onPress={() => onCutInvoice(form.id)} />
+            )}
+          </Section>
+        ) : (
+          <Section title="Uygulama yapılan yerin yetkilisi" error={error}>
+            <Field label="Yetkilinin adı soyadı" value={yetkiliAdi} onChangeText={setYetkiliAdi} />
+            {imza ? <Image source={{ uri: imza }} style={[styles.imagePreview, { width: "100%", height: 140 }]} /> : null}
+            <Button title={imza ? "Yeniden imzalat" : "İmza al"} variant="secondary" onPress={() => setPadOpen(true)} />
+          </Section>
+        )}
+      </ScrollView>
+
+      <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
+        {signed ? (
+          <Button title="Bitti" variant="ghost" onPress={onDone} flex />
+        ) : (
+          <>
+            <Button title="Düzenle" variant="ghost" onPress={onEdit} />
+            <Button title="İmzala ve kaydet" onPress={sign} loading={busy} disabled={busy} flex />
+          </>
+        )}
+      </View>
+
+      <SignaturePad
+        visible={padOpen}
+        title="Müşteri imzası"
+        onClose={() => setPadOpen(false)}
+        onSave={(dataUrl) => {
+          setImza(dataUrl);
+          setError("");
+          setPadOpen(false);
+        }}
+      />
+    </View>
+  );
+}

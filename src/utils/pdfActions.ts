@@ -29,7 +29,7 @@ export async function openPdfFile(uri: string) {
   await sharePdfFile(uri);
 }
 
-export async function sharePdfFile(uri: string) {
+export async function sharePdfFile(uri: string, dialogTitle = "Faturayı paylaş") {
   const isAvailable = await Sharing.isAvailableAsync();
 
   if (!isAvailable) {
@@ -37,7 +37,7 @@ export async function sharePdfFile(uri: string) {
   }
 
   await Sharing.shareAsync(uri, {
-    dialogTitle: "Faturayı paylaş",
+    dialogTitle,
     mimeType: "application/pdf",
     UTI: "com.adobe.pdf",
   });

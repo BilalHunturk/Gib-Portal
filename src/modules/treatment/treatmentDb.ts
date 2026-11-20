@@ -1,4 +1,5 @@
 import { getDatabase, initDatabase } from "../../storage/database";
+import { DEFAULT_PROFILE } from "./defaultProfile";
 import type { Biocide, FirmProfile, TreatmentForm } from "./treatment.types";
 
 /**
@@ -50,8 +51,10 @@ export async function initTreatmentTables(): Promise<void> {
 
 // ---- Firma profili ----
 
-export async function getFirmProfile(): Promise<FirmProfile | null> {
-  return parse<FirmProfile>(await db().getFirstAsync(`SELECT json FROM firm_profile WHERE id = ?`, "main"));
+/** Kayıtlı firma bilgileri; hiç kaydedilmemişse firmanın hazır bilgileri. */
+export async function getFirmProfile(): Promise<FirmProfile> {
+  const saved = parse<FirmProfile>(await db().getFirstAsync(`SELECT json FROM firm_profile WHERE id = ?`, "main"));
+  return saved ?? DEFAULT_PROFILE;
 }
 
 export async function saveFirmProfile(profile: FirmProfile): Promise<void> {

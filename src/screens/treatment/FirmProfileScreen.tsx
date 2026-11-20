@@ -16,6 +16,7 @@ import {
   saveFirmProfile,
   setSetting,
 } from "../../modules/treatment/treatmentDb";
+import { DEFAULT_PROFILE } from "../../modules/treatment/defaultProfile";
 import type { Biocide, FirmProfile } from "../../modules/treatment/treatment.types";
 import { Button, Field, spacing } from "../../ui";
 import { EditableChipList, ScreenHeader, Section, styles } from "./common";
@@ -27,18 +28,6 @@ export const DEFAULT_ONERILER = [
   "Çocukları ve evcil hayvanları uygulama alanına sokmayın.",
 ];
 
-const EMPTY_PROFILE: FirmProfile = {
-  firmaAdi: "",
-  adres: "",
-  mesulMudur: "",
-  uygulayicilar: "",
-  telefon: "",
-  faks: "",
-  web: "",
-  izinTarihi: "",
-  izinSayisi: "",
-  ekipSorumlusu: "",
-};
 
 const EMPTY_BIOCIDE: Omit<Biocide, "id"> = {
   ticariAd: "",
@@ -53,7 +42,7 @@ type Props = { onBack: () => void };
 
 export function FirmProfileScreen({ onBack }: Props) {
   const insets = useSafeAreaInsets();
-  const [profile, setProfile] = useState<FirmProfile>(EMPTY_PROFILE);
+  const [profile, setProfile] = useState<FirmProfile>(DEFAULT_PROFILE);
   const [biocides, setBiocides] = useState<Biocide[]>([]);
   const [zararlilar, setZararlilar] = useState<string[]>([]);
   const [oneriler, setOneriler] = useState<string[]>([]);
@@ -64,7 +53,7 @@ export function FirmProfileScreen({ onBack }: Props) {
   useEffect(() => {
     (async () => {
       await initTreatmentTables();
-      setProfile((await getFirmProfile()) ?? EMPTY_PROFILE);
+      setProfile(await getFirmProfile());
       setBiocides(await listBiocides());
       setZararlilar(await getSetting(SETTING_KEYS.hedefZararlilar, DEFAULT_ZARARLILAR));
       setOneriler(await getSetting(SETTING_KEYS.oneriMetinleri, DEFAULT_ONERILER));

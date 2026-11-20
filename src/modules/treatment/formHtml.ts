@@ -1,0 +1,169 @@
+import type { FirmProfile, TreatmentForm, UygulamaSekli, YerTuru } from "./treatment.types";
+
+export const UZEM_NOTE =
+  "NOT: ZEHİRLENME DURUMLARINDA GEREKTİĞİNDE ULUSAL ZEHİR DANIŞMA MERKEZİNİN (UZEM) 114 VE ACİL SAĞLIK HİZMETLERİNİN 112 NOLU TELEFONUNU ARAYINIZ.";
+
+/** Matbu formdaki sıra ve yazımla. */
+const METHODS: Array<[UygulamaSekli, string]> = [
+  ["pulvinizator", "PULVİNAZATÖR"],
+  ["ulv", "ULV"],
+  ["jel", "JELL"],
+  ["diger", "DİĞER"],
+];
+
+const YER_TURU: Record<YerTuru, string> = {
+  mesken: "Mesken",
+  isyeri: "İşyeri",
+  diger: "Diğer",
+};
+
+const GREEN = "#2e9e48";
+
+export function escapeHtml(value: string | undefined | null): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/** 2026-11-20 -> 20.11.2026 */
+export function formatTrDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso ?? "");
+  return m ? `${m[3]}.${m[2]}.${m[1]}` : iso ?? "";
+}
+
+function img(src: string | undefined, className: string): string {
+  return src && src.startsWith("data:image/") ? `<img class="${className}" src="${src}" />` : "";
+}
+
+function row(label: string, value: string): string {
+  return `<tr><td class="label">- ${escapeHtml(label)}</td><td class="colon">:</td><td class="value">${value}</td></tr>`;
+}
+
+function textRow(label: string, value: string | undefined): string {
+  return row(label, escapeHtml(value));
+}
+
+function multiline(value: string): string {
+  return escapeHtml(value).replace(/\r?\n/g, "<br/>");
+}
+
+/**
+ * Ek-1 Biyosidal Ürün Uygulama İşlem Formu'nun A4 HTML'i. İmzalı formda
+ * firma bilgileri imza anındaki kopyadan (firmSnapshot) alınır.
+ */
+export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile): string {
+  const firm = form.firmSnapshot ?? profile;
+
+  const contact = [firm.telefon && `Tel: ${firm.telefon}`, firm.faks && `Faks: ${firm.faks}`, firm.web]
+    .filter(Boolean)
+    .join("  ");
+
+  const methods = METHODS.map(([key, label]) => {
+    const checked = form.uygulamaSekilleri.includes(key);
+    const extra = key === "diger" && checked && form.digerSekilAciklama ? ` (${escapeHtml(form.digerSekilAciklama)})` : "";
+    return `<span class="method">${checked ? "☑" : "☐"} ${label}${extra}</span>`;
+  }).join("");
+
+  const biocideRows = form.biocides
+    .map(
+      (b, i) => `
+      ${form.biocides.length > 1 ? `<tr><td colspan="3" class="sub">${i + 1}. ilaç</td></tr>` : ""}
+      ${row("Biyosidalın Ticari Adı, Ruhsat Tarih ve Sayısı", `${escapeHtml(b.ticariAd)} — ${escapeHtml(b.ruhsatTarihi)} - ${escapeHtml(b.ruhsatSayisi)}`)}
+      ${textRow("Biyosidalın Aktif Maddesi", b.aktifMadde)}
+      ${textRow("Biyosidalın Antidotu", b.antidot)}
+      ${textRow("Biyosidal Ambalajının Miktarı (kg/litre)", b.ambalajMiktari)}`
+    )
+    .join("");
+
+  const timeText = `${formatTrDate(form.tarih)} · ${form.baslangicSaati} – ${form.bitisSaati}`;
+
+  return `<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8" />
+<style>
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, Roboto, "Segoe UI", Arial, sans-serif; color: #111; font-size: 11.5px; margin: 0; }
+  .frame { border: 2px solid ${GREEN}; padding: 14px 18px; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .meta { font-size: 10px; color: #444; }
+  .firm { text-align: center; font-size: 20px; font-weight: 800; margin: 4px 0 2px; }
+  .ek { font-weight: 800; font-size: 14px; text-align: right; }
+  .stamp { max-width: 120px; max-height: 120px; }
+  .title { background: ${GREEN}; color: #fff; text-align: center; font-weight: 800; font-size: 15px; padding: 6px; margin: 10px auto 12px; width: 75%; letter-spacing: .5px; }
+  h2 { color: ${GREEN}; font-size: 13.5px; margin: 12px 0 4px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 3px 0; vertical-align: top; }
+  td.label { width: 44%; }
+  td.colon { width: 2%; }
+  td.value { font-weight: 700; border-bottom: 1px dotted #888; }
+  td.sub { color: ${GREEN}; font-weight: 700; padding-top: 6px; }
+  .method { margin-right: 18px; font-weight: 700; }
+  .signs { display: flex; justify-content: space-between; margin-top: 18px; }
+  .sign { width: 46%; text-align: center; }
+  .sign .head { font-weight: 700; min-height: 32px; }
+  .sign .box { height: 90px; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .sign img.sig { max-height: 86px; max-width: 70%; }
+  .sign img.stamp { max-height: 86px; max-width: 45%; }
+  .note { color: ${GREEN}; font-weight: 700; text-align: center; margin-top: 16px; font-size: 10.5px; }
+</style></head>
+<body><div class="frame">
+  <div class="top">
+    <div class="meta">Form No: ${escapeHtml(form.formNo ?? "TASLAK")} · ${escapeHtml(formatTrDate(form.tarih))}</div>
+    <div class="ek">EK-1</div>
+  </div>
+  <div class="top">
+    <div style="flex:1">
+      <div class="firm">${escapeHtml(firm.firmaAdi)}</div>
+    </div>
+    ${img(firm.stampPng, "stamp")}
+  </div>
+  <div class="title">BİYOSİDAL ÜRÜN UYGULAMA İŞLEM FORMU</div>
+
+  <h2>İLAÇLAMAYI YAPANA AİT BİLGİLER</h2>
+  <table>
+    ${textRow("Uygulamayı Yapan Firma Adı", firm.firmaAdi)}
+    ${textRow("Açık Adresi", firm.adres)}
+    ${textRow("Mesul Müdür", firm.mesulMudur)}
+    ${textRow("Uygulayıcı/lar Adı, Soyadı", form.uygulayicilar)}
+    ${textRow("Telefon/Fax Numarası", contact)}
+    ${textRow("Müdürlük İzin Tarih ve Sayısı", `${firm.izinTarihi}-${firm.izinSayisi}`)}
+    ${textRow("Ekip Sorumlusu", firm.ekipSorumlusu)}
+  </table>
+
+  <h2>KULLANILAN İLACA AİT BİLGİLER</h2>
+  <table>
+    ${biocideRows}
+    ${row("Biyosidalın Uygulama Şekli", methods)}
+  </table>
+
+  <h2>UYGULAMA YAPILAN YER HAKKINDA BİLGİLER</h2>
+  <table>
+    ${textRow("Uygulama Yapılan Müşteri", form.musteriAdi)}
+    ${textRow("Biyosidal Yapılan Yerin Açık Adresi", form.uygulamaAdresi)}
+    ${textRow("Biyosidal Yapılan Hedef Zararlı Türü/Adı", form.hedefZararli)}
+    ${textRow("Biyosidal Tarihi, Başlangıç ve Bitiş Saati", timeText)}
+    ${textRow("Mesken / İşyeri vb.", YER_TURU[form.yerTuru])}
+    ${form.yerTuru === "mesken" ? textRow("Mesken İse Daire Sayısı", form.daireSayisi) : ""}
+    ${textRow("Biyosidal Yapılan Yerin Alanı", form.alanM2 ? `${form.alanM2} m²` : "")}
+    ${row("Alınan Güvenlik Önlemleri, Yapılan Öneri ve Uyarılar", multiline(form.oneriler))}
+  </table>
+
+  <div class="signs">
+    <div class="sign">
+      <div class="head">Biyosidal Ekip Sorumlusu</div>
+      <div class="box">${img(firm.ekipSorumlusuImzaPng, "sig")}${img(firm.stampPng, "stamp")}</div>
+      <div>${escapeHtml(firm.ekipSorumlusu)}</div>
+    </div>
+    <div class="sign">
+      <div class="head">Biyosidal Yapılan Yerin Sorumlusu / Yetkilisi - İmza</div>
+      <div class="box">${img(form.musteriImzaPng, "sig")}</div>
+      <div>${escapeHtml(form.yetkiliAdi)}</div>
+    </div>
+  </div>
+
+  <div class="note">${UZEM_NOTE}</div>
+</div></body></html>`;
+}

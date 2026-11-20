@@ -1,11 +1,12 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
 } from "react-native";
 
-import { isApprovedStatus } from "../models/gibDocument";
+import { GibDocument, isApprovedStatus } from "../models/gibDocument";
+import type { InvoicePrefill } from "../modules/treatment/invoicePrefill";
 import { SmsApprovalModal } from "../modules/approval/SmsApprovalModal";
 import { GibService } from "../services/gib";
 import {
@@ -30,10 +31,24 @@ import { styles } from "./invoice-draft/styles";
 type Props = {
   gib: GibService;
   onBack: () => void;
+  /** İlaçlama formundan gelindiyse alıcı, kalem ve not hazır gelir. */
+  prefill?: InvoicePrefill;
+  /** Taslak GİB'de oluşunca bir kez çağrılır (ilk kalemin birim fiyatıyla). */
+  onDraftCreated?: (doc: GibDocument, birimFiyat: string) => void;
 };
 
-export function InvoiceDraftScreen({ gib, onBack }: Props) {
+export function InvoiceDraftScreen({ gib, onBack, prefill, onDraftCreated }: Props) {
   const form = useInvoiceDraftForm();
+  const prefillApplied = useRef(false);
+
+  useEffect(() => {
+    if (prefill && !prefillApplied.current) {
+      prefillApplied.current = true;
+      form.applyPrefill(prefill);
+    }
+    // Yalnızca ilk açılışta uygulanır.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill]);
 
   const {
     loading,
@@ -64,6 +79,16 @@ export function InvoiceDraftScreen({ gib, onBack }: Props) {
 
   const [approvalVisible, setApprovalVisible] = useState(false);
   const isApproved = Boolean(createdDocument && isApprovedStatus(createdDocument.onayDurumu));
+
+  const reportedEttn = useRef<string | null>(null);
+  useEffect(() => {
+    if (createdDocument?.ettn && reportedEttn.current !== createdDocument.ettn) {
+      reportedEttn.current = createdDocument.ettn;
+      onDraftCreated?.(createdDocument, form.lines[0]?.birimFiyat ?? "");
+    }
+    // Taslak her oluştuğunda bir kez bildirilir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createdDocument?.ettn]);
 
   function resetFormAfterSuccess() {
     form.resetFormAfterSuccess();

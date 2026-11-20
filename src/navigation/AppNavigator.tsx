@@ -10,11 +10,16 @@ import { GibService } from "../services/gib";
 import { FirmProfileScreen } from "../screens/treatment/FirmProfileScreen";
 import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
 import { TreatmentSignScreen } from "../screens/treatment/TreatmentSignScreen";
+import { searchBuyers } from "../modules/buyers/buyerRepository";
+import { linkInvoice } from "../modules/treatment/formRules";
+import { InvoicePrefill, buildInvoicePrefill } from "../modules/treatment/invoicePrefill";
+import { SETTING_KEYS, getForm, getSetting, saveForm, setSetting } from "../modules/treatment/treatmentDb";
+import { Alert } from "react-native";
 
 export type RootStackParamList = {
   Login: undefined;
   InvoiceList: undefined;
-  InvoiceDraft: undefined;
+  InvoiceDraft: { prefill?: InvoicePrefill; formId?: string } | undefined;
   FirmProfile: undefined;
   TreatmentForm: { formId?: string } | undefined;
   TreatmentSign: { formId: string };
@@ -29,6 +34,34 @@ type Props = {
   onLoggedIn: () => void;
   onLogout: () => void;
 };
+
+/** İmzalı formdan fatura ekranı için alıcı + kalem + not. */
+async function prefillFromForm(formId: string): Promise<InvoicePrefill | null> {
+  const form = await getForm(formId);
+  if (!form) return null;
+  const buyer = (await searchBuyers(form.buyerVknTckn, 5)).find((b) => b.vknTckn === form.buyerVknTckn);
+  if (!buyer) {
+    Alert.alert("Müşteri bulunamadı", "Bu formun müşterisi kayıtlı alıcılarda yok; faturayı elle doldurun.");
+    return null;
+  }
+  const lastPrice = await getSetting(SETTING_KEYS.sonIlaclamaFiyati, "");
+  return buildInvoicePrefill(form, buyer, lastPrice);
+}
+
+/** Taslak oluşunca faturayı forma bağlar ve fiyatı bir sonraki fatura için hatırlar. */
+async function linkInvoiceToForm(formId: string, ettn: string, belgeNo: string, birimFiyat: string) {
+  try {
+    const form = await getForm(formId);
+    if (form) {
+      await saveForm(linkInvoice(form, { ettn, belgeNo }, new Date()));
+    }
+    if (birimFiyat.trim()) {
+      await setSetting(SETTING_KEYS.sonIlaclamaFiyati, birimFiyat.trim());
+    }
+  } catch (err) {
+    console.warn("fatura forma bağlanamadı", err);
+  }
+}
 
 export function AppNavigator({
   gib,
@@ -90,8 +123,18 @@ export function AppNavigator({
                 )}
               </Stack.Screen>
               <Stack.Screen name="InvoiceDraft">
-                {({ navigation }) => (
-                  <InvoiceDraftScreen gib={gib} onBack={() => navigation.goBack()} />
+                {({ navigation, route }) => (
+                  <InvoiceDraftScreen
+                    gib={gib}
+                    onBack={() => navigation.goBack()}
+                    prefill={route.params?.prefill}
+                    onDraftCreated={(doc, birimFiyat) => {
+                      const formId = route.params?.formId;
+                      if (formId) {
+                        linkInvoiceToForm(formId, doc.ettn, doc.belgeNo, birimFiyat);
+                      }
+                    }}
+                  />
                 )}
               </Stack.Screen>
               <Stack.Screen name="FirmProfile">
@@ -113,7 +156,12 @@ export function AppNavigator({
                   <TreatmentSignScreen
                     formId={route.params.formId}
                     onEdit={() => navigation.replace("TreatmentForm", { formId: route.params.formId })}
-                    onCutInvoice={() => navigation.navigate("InvoiceDraft")}
+                    onCutInvoice={async (formId) => {
+                      const prefill = await prefillFromForm(formId);
+                      if (prefill) {
+                        navigation.navigate("InvoiceDraft", { prefill, formId });
+                      }
+                    }}
                     onDone={() => navigation.goBack()}
                   />
                 )}

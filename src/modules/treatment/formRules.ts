@@ -106,6 +106,23 @@ export function lockForm(form: TreatmentForm, input: LockInput): TreatmentForm {
   };
 }
 
+/** İmzalı forma kesilen faturayı bağlar; formun başka hiçbir alanına dokunmaz. */
+export function linkInvoice(
+  form: TreatmentForm,
+  invoice: { ettn: string; belgeNo: string },
+  now: Date
+): TreatmentForm {
+  if (form.status !== "signed") {
+    throw new Error("Fatura yalnızca imzalı forma bağlanabilir");
+  }
+  return {
+    ...form,
+    invoiceEttn: invoice.ettn,
+    invoiceBelgeNo: invoice.belgeNo,
+    updatedAt: now.toISOString(),
+  };
+}
+
 /**
  * Düzeltme: eski form silinmez, "iptal" olur ve yenisine bağlanır. Yeni form,
  * imza/numara/fatura/PDF olmadan eski bilgilerle dolu bir taslaktır.

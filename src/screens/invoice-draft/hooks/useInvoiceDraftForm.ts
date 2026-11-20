@@ -1,3 +1,4 @@
+import type { InvoicePrefill } from "../../../modules/treatment/invoicePrefill";
 import { useState } from "react";
 import { Alert } from "react-native";
 
@@ -181,6 +182,26 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
     return buildInvoiceDraftInput(getFormSnapshot());
   }
 
+  /** İlaçlama formundan gelen alıcı, tek kalem ve not ile formu doldurur. */
+  function applyPrefill(prefill: InvoicePrefill) {
+    const b = prefill.buyer;
+    setBuyerType(b.type === "person" ? "person" : "corporate");
+    setVknTckn(b.vknTckn || "");
+    setAliciUnvan(b.aliciUnvan || "");
+    setAliciAdi(b.aliciAdi || "");
+    setAliciSoyadi(b.aliciSoyadi || "");
+    setVergiDairesi(b.vergiDairesi || "");
+    setAdres(b.adres || "");
+    setMahalleSemtIlce(b.mahalleSemtIlce || "");
+    setSehir(b.sehir || "");
+    setUlke(b.ulke || "Türkiye");
+    setTel(b.tel || "");
+    setEposta(b.eposta || "");
+    setWebsitesi(b.websitesi || "");
+    setLines([{ ...createLine(), ...prefill.line }]);
+    setNote(prefill.note);
+  }
+
   function resetFormAfterSuccess() {
     setLines([createLine()]);
     setNote("");
@@ -265,6 +286,7 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
     validateForm,
     buildCurrentInvoiceInput,
     resetFormAfterSuccess,
+    applyPrefill,
   };
 }
 

@@ -100,6 +100,35 @@ describe("treatmentDb", () => {
     expect(ids.indexOf("new")).toBeLessThan(ids.indexOf("old"));
   });
 
+  it("keeps images out of the list but returns them from getForm", async () => {
+    const heavy = form("img", "2026-11-03T10:00:00.000Z", {
+      status: "signed",
+      formNo: "2026-0009",
+      musteriImzaPng: "data:image/png;base64,CUST",
+      firmSnapshot: {
+        firmaAdi: "F", adres: "", mesulMudur: "", uygulayicilar: "", telefon: "",
+        izinTarihi: "", izinSayisi: "", ekipSorumlusu: "",
+        stampPng: "data:image/png;base64,STAMP",
+        ekipSorumlusuImzaPng: "data:image/png;base64,LEAD",
+      },
+    });
+    await saveForm(heavy);
+
+    const listed = (await listForms()).find((f) => f.id === "img")!;
+    expect(JSON.stringify(listed)).not.toContain("base64");
+    expect(listed.formNo).toBe("2026-0009");
+
+    await expect(getForm("img")).resolves.toEqual(heavy);
+  });
+
+  it("reads form numbers without parsing the form JSON", async () => {
+    mockDb.runAsync(
+      "INSERT OR REPLACE INTO treatment_forms (id, json, status, formNo, buyerVknTckn, updatedAt) VALUES (?, ?, ?, ?, ?, ?)",
+      "broken", "{not json", "signed", "2026-0077", "1", "2026-11-04T00:00:00.000Z"
+    );
+    expect(await allFormNumbers()).toContain("2026-0077");
+  });
+
   it("returns every assigned form number", async () => {
     await saveForm(form("n1", "2026-11-02T10:00:00.000Z", { formNo: "2026-0005" }));
     expect(await allFormNumbers()).toContain("2026-0005");

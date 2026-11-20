@@ -1,5 +1,6 @@
 import {
   assertEditable,
+  isReadOnly,
   cancelAndReplace,
   lockForm,
   validateForSigning,
@@ -170,8 +171,17 @@ describe("cancelAndReplace", () => {
     expect(replacement).toMatchObject({ id: "f2", status: "draft", replacesId: "f1", musteriAdi: old.musteriAdi });
     expect(replacement.formNo).toBeUndefined();
     expect(replacement.musteriImzaPng).toBeUndefined();
-    expect(replacement.invoiceEttn).toBeUndefined();
+    // Fatura işin kendisine ait: düzeltme formu aynı faturayı taşır, ikinci fatura kesilmez.
+    expect(replacement.invoiceEttn).toBe("E1");
     expect(replacement.pdfPath).toBeUndefined();
     expect(replacement.signedAt).toBeUndefined();
+  });
+});
+
+describe("isReadOnly", () => {
+  it("treats signed and cancelled forms as read-only", () => {
+    expect(isReadOnly(validForm())).toBe(false);
+    expect(isReadOnly(validForm({ status: "signed" }))).toBe(true);
+    expect(isReadOnly(validForm({ status: "cancelled" }))).toBe(true);
   });
 });

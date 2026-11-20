@@ -24,6 +24,7 @@ const TABLES = [
      buyerVknTckn TEXT,
      updatedAt TEXT NOT NULL
    )`,
+  `CREATE TABLE IF NOT EXISTS treatment_form_images (id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL)`,
 ];
 
@@ -83,15 +84,56 @@ export async function deleteBiocide(id: string): Promise<void> {
 
 // ---- Formlar ----
 
+/**
+ * İmzalar ve kaşe (base64) ayrı tabloda tutulur; arşiv listesi ve numara
+ * sorgusu yüzlerce formun görsellerini belleğe almaz.
+ */
+type FormImages = { musteriImzaPng?: string; stampPng?: string; ekipSorumlusuImzaPng?: string };
+
+function splitImages(form: TreatmentForm): { light: TreatmentForm; images: FormImages } {
+  const { musteriImzaPng, firmSnapshot, ...rest } = form;
+  const images: FormImages = { musteriImzaPng };
+  let light: TreatmentForm = rest;
+  if (firmSnapshot) {
+    const { stampPng, ekipSorumlusuImzaPng, ...firm } = firmSnapshot;
+    images.stampPng = stampPng;
+    images.ekipSorumlusuImzaPng = ekipSorumlusuImzaPng;
+    light = { ...rest, firmSnapshot: firm };
+  }
+  return { light, images };
+}
+
+function mergeImages(light: TreatmentForm, images: FormImages | null): TreatmentForm {
+  if (!images) return light;
+  const form: TreatmentForm = { ...light };
+  if (images.musteriImzaPng !== undefined) form.musteriImzaPng = images.musteriImzaPng;
+  if (form.firmSnapshot) {
+    form.firmSnapshot = { ...form.firmSnapshot };
+    if (images.stampPng !== undefined) form.firmSnapshot.stampPng = images.stampPng;
+    if (images.ekipSorumlusuImzaPng !== undefined) form.firmSnapshot.ekipSorumlusuImzaPng = images.ekipSorumlusuImzaPng;
+  }
+  return form;
+}
+
+/** Görseller dahil formun tamamı (imza, PDF, düzenleme için). */
 export async function getForm(id: string): Promise<TreatmentForm | null> {
-  return parse<TreatmentForm>(await db().getFirstAsync(`SELECT json FROM treatment_forms WHERE id = ?`, id));
+  const light = parse<TreatmentForm>(await db().getFirstAsync(`SELECT json FROM treatment_forms WHERE id = ?`, id));
+  if (!light) return null;
+  const images = parse<FormImages>(await db().getFirstAsync(`SELECT json FROM treatment_form_images WHERE id = ?`, id));
+  return mergeImages(light, images);
 }
 
 export async function saveForm(form: TreatmentForm): Promise<void> {
+  const { light, images } = splitImages(form);
+  await db().runAsync(
+    `INSERT OR REPLACE INTO treatment_form_images (id, json) VALUES (?, ?)`,
+    form.id,
+    JSON.stringify(images)
+  );
   await db().runAsync(
     `INSERT OR REPLACE INTO treatment_forms (id, json, status, formNo, buyerVknTckn, updatedAt) VALUES (?, ?, ?, ?, ?, ?)`,
     form.id,
-    JSON.stringify(form),
+    JSON.stringify(light),
     form.status,
     form.formNo ?? null,
     form.buyerVknTckn,
@@ -99,6 +141,7 @@ export async function saveForm(form: TreatmentForm): Promise<void> {
   );
 }
 
+/** Arşiv listesi için formlar — imza/kaşe görselleri olmadan. Tamamı için getForm. */
 export async function listForms(): Promise<TreatmentForm[]> {
   const rows = (await db().getAllAsync(
     `SELECT json FROM treatment_forms ORDER BY updatedAt DESC`
@@ -107,7 +150,10 @@ export async function listForms(): Promise<TreatmentForm[]> {
 }
 
 export async function allFormNumbers(): Promise<string[]> {
-  return (await listForms()).map((f) => f.formNo).filter((n): n is string => Boolean(n));
+  const rows = (await db().getAllAsync(
+    `SELECT formNo FROM treatment_forms WHERE formNo IS NOT NULL`
+  )) as Array<{ formNo?: string | null }>;
+  return rows.map((r) => r.formNo).filter((n): n is string => Boolean(n));
 }
 
 // ---- Ayarlar ----

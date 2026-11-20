@@ -13,7 +13,7 @@ import { TreatmentSignScreen } from "../screens/treatment/TreatmentSignScreen";
 import { TreatmentArchiveScreen } from "../screens/treatment/TreatmentArchiveScreen";
 import { searchBuyers } from "../modules/buyers/buyerRepository";
 import { linkInvoice } from "../modules/treatment/formRules";
-import { InvoicePrefill, buildInvoicePrefill } from "../modules/treatment/invoicePrefill";
+import { InvoicePrefill, buildInvoicePrefill, buyerForInvoice } from "../modules/treatment/invoicePrefill";
 import { SETTING_KEYS, getForm, getSetting, saveForm, setSetting } from "../modules/treatment/treatmentDb";
 import { Alert } from "react-native";
 
@@ -41,7 +41,12 @@ type Props = {
 async function prefillFromForm(formId: string): Promise<InvoicePrefill | null> {
   const form = await getForm(formId);
   if (!form) return null;
-  const buyer = (await searchBuyers(form.buyerVknTckn, 5)).find((b) => b.vknTckn === form.buyerVknTckn);
+  if (form.invoiceEttn) {
+    Alert.alert("Fatura zaten kesildi", `Bu forma bağlı fatura: ${form.invoiceBelgeNo || form.invoiceEttn}`);
+    return null;
+  }
+  const saved = (await searchBuyers(form.buyerVknTckn, 5)).find((b) => b.vknTckn === form.buyerVknTckn);
+  const buyer = buyerForInvoice(form, saved);
   if (!buyer) {
     Alert.alert("Müşteri bulunamadı", "Bu formun müşterisi kayıtlı alıcılarda yok; faturayı elle doldurun.");
     return null;

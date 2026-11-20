@@ -1,6 +1,6 @@
 import type { SavedBuyer } from "../../buyers/buyer.types";
 import { linkInvoice } from "../formRules";
-import { buildInvoicePrefill } from "../invoicePrefill";
+import { buildInvoicePrefill, buyerForInvoice } from "../invoicePrefill";
 import type { TreatmentForm } from "../treatment.types";
 
 const form = {
@@ -60,7 +60,29 @@ describe("linkInvoice", () => {
     });
   });
 
+  it("refuses a form that already has an invoice", () => {
+    const linked = { ...form, invoiceEttn: "E-1", invoiceBelgeNo: "B1" };
+    expect(() => linkInvoice(linked, { ettn: "E-2", belgeNo: "B2" }, new Date())).toThrow();
+  });
+
   it("refuses cancelled forms", () => {
     expect(() => linkInvoice({ ...form, status: "cancelled" }, { ettn: "E", belgeNo: "" }, new Date())).toThrow();
+  });
+});
+
+describe("buyerForInvoice", () => {
+  it("uses the customer stored on the form, not the shared buyers row", () => {
+    const f = {
+      ...form,
+      buyerVknTckn: "11111111111",
+      customer: { vknTckn: "11111111111", unvan: "", adi: "Ali", soyadi: "Veli", vergiDairesi: "", adres: "A Sk.", mahalleSemtIlce: "Atakum", sehir: "Samsun" },
+    } as TreatmentForm;
+    const b = buyerForInvoice(f, buyer({ vknTckn: "11111111111", type: "person", aliciUnvan: "", aliciAdi: "Başka", aliciSoyadi: "Kişi" }));
+    expect(b).toMatchObject({ type: "person", vknTckn: "11111111111", aliciAdi: "Ali", aliciSoyadi: "Veli", adres: "A Sk.", sehir: "Samsun" });
+  });
+
+  it("falls back to the saved buyer when the form has no customer details", () => {
+    expect(buyerForInvoice(form, buyer())).toMatchObject({ aliciUnvan: "ABC LTD" });
+    expect(buyerForInvoice(form, undefined)).toBeNull();
   });
 });

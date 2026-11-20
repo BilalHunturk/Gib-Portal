@@ -6,6 +6,7 @@ import { formatTrDate } from "../../modules/treatment/formHtml";
 import { renderTreatmentFormPdf } from "../../modules/treatment/formPdf";
 import { SignaturePad } from "../../modules/treatment/SignaturePad";
 import { signForm } from "../../modules/treatment/signForm";
+import { isReadOnly } from "../../modules/treatment/formRules";
 import {
   allFormNumbers,
   getFirmProfile,
@@ -95,13 +96,20 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
     );
   }
 
-  const signed = form.status === "signed";
+  const signed = isReadOnly(form);
+  const cancelled = form.status === "cancelled";
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
       <ScreenHeader
         title={signed ? `Form ${form.formNo}` : "Müşteri İmzası"}
-        subtitle={signed ? "İmzalandı ve kaydedildi" : "İmzadan sonra form değiştirilemez"}
+        subtitle={
+          cancelled
+            ? "İptal edildi — yerine yeni form yazıldı"
+            : signed
+              ? "İmzalandı ve kaydedildi"
+              : "İmzadan sonra form değiştirilemez"
+        }
         onBack={signed ? onDone : onEdit}
       />
 
@@ -121,7 +129,7 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
             <Button title="Formu paylaş (WhatsApp…)" onPress={share} disabled={!form.pdfPath} />
             {form.invoiceEttn ? (
               <Text style={styles.muted}>Fatura kesildi: {form.invoiceBelgeNo || form.invoiceEttn}</Text>
-            ) : (
+            ) : cancelled ? null : (
               <Button title="Fatura kes" variant="success" onPress={() => onCutInvoice(form.id)} />
             )}
           </Section>

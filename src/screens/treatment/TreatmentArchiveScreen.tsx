@@ -8,7 +8,7 @@ import { formatTrDate } from "../../modules/treatment/formHtml";
 import { ensureFormPdf } from "../../modules/treatment/formPdf";
 import { cancelAndReplace } from "../../modules/treatment/formRules";
 import { matchesFormQuery, sortForms } from "../../modules/treatment/formSearch";
-import { getFirmProfile, initTreatmentTables, listForms, saveForm } from "../../modules/treatment/treatmentDb";
+import { getFirmProfile, getForm, initTreatmentTables, listForms, saveForm } from "../../modules/treatment/treatmentDb";
 import type { TreatmentForm } from "../../modules/treatment/treatment.types";
 import { Badge, Button, colors, spacing } from "../../ui";
 import { openPdfFile, sharePdfFile } from "../../utils/pdfActions";
@@ -49,9 +49,12 @@ export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenS
 
   const visible = useMemo(() => sortForms(forms.filter((f) => matchesFormQuery(f, query))), [forms, query]);
 
-  async function withPdf(form: TreatmentForm, action: (path: string) => Promise<void>) {
-    setBusyId(form.id);
+  async function withPdf(listed: TreatmentForm, action: (path: string) => Promise<void>) {
+    setBusyId(listed.id);
     try {
+      // Liste görselsiz gelir; PDF ve kayıt için formun tamamı okunur.
+      const form = await getForm(listed.id);
+      if (!form) throw new Error("Form bulunamadı");
       const profile = await getFirmProfile();
       if (!profile && !form.firmSnapshot) throw new Error("Firma bilgileri bulunamadı");
       const path = await ensureFormPdf(form, (form.firmSnapshot ?? profile)!);
@@ -67,19 +70,28 @@ export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenS
     }
   }
 
-  function confirmCorrection(form: TreatmentForm) {
+  function confirmCorrection(listed: TreatmentForm) {
+    const invoiceNote = listed.invoiceEttn
+      ? ` Kesilmiş fatura (${listed.invoiceBelgeNo || "bağlı fatura"}) yeni forma taşınır; yeniden fatura kesmeyin.`
+      : "";
     Alert.alert(
       "Formu düzelt",
-      `${form.formNo} iptal edilmiş olarak arşivde kalacak ve bilgileriyle yeni bir taslak açılacak. Yeni form müşteriye tekrar imzalatılmalı.`,
+      `${listed.formNo} iptal edilmiş olarak arşivde kalacak ve bilgileriyle yeni bir taslak açılacak. Yeni form müşteriye tekrar imzalatılmalı.${invoiceNote}`,
       [
         { text: "Vazgeç", style: "cancel" },
         {
           text: "Düzelt",
           onPress: async () => {
-            const { cancelled, replacement } = cancelAndReplace(form, Crypto.randomUUID(), new Date());
-            await saveForm(replacement);
-            await saveForm(cancelled);
-            onEditDraft(replacement.id);
+            try {
+              const form = await getForm(listed.id);
+              if (!form) throw new Error("Form bulunamadı");
+              const { cancelled, replacement } = cancelAndReplace(form, Crypto.randomUUID(), new Date());
+              await saveForm(replacement);
+              await saveForm(cancelled);
+              onEditDraft(replacement.id);
+            } catch (err: any) {
+              Alert.alert("Düzeltilemedi", err?.message ?? String(err));
+            }
           },
         },
       ]

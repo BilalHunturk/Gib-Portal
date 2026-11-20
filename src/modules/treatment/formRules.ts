@@ -65,6 +65,11 @@ export function validateForSigning(form: TreatmentForm, profile: FirmProfile | n
   return errors;
 }
 
+/** İmzalı ve iptal edilmiş formlar yalnızca görüntülenir. */
+export function isReadOnly(form: TreatmentForm): boolean {
+  return form.status !== "draft";
+}
+
 export function assertEditable(form: TreatmentForm): void {
   if (form.status !== "draft") {
     throw new Error("İmzalı form değiştirilemez");
@@ -115,6 +120,9 @@ export function linkInvoice(
   if (form.status !== "signed") {
     throw new Error("Fatura yalnızca imzalı forma bağlanabilir");
   }
+  if (form.invoiceEttn) {
+    throw new Error("Bu forma zaten fatura bağlı");
+  }
   return {
     ...form,
     invoiceEttn: invoice.ettn,
@@ -125,7 +133,8 @@ export function linkInvoice(
 
 /**
  * Düzeltme: eski form silinmez, "iptal" olur ve yenisine bağlanır. Yeni form,
- * imza/numara/fatura/PDF olmadan eski bilgilerle dolu bir taslaktır.
+ * imza/numara/PDF olmadan eski bilgilerle dolu bir taslaktır. Kesilmiş fatura
+ * işin kendisine ait olduğu için yeni forma taşınır (ikinci fatura kesilmesin).
  */
 export function cancelAndReplace(
   old: TreatmentForm,
@@ -140,8 +149,6 @@ export function cancelAndReplace(
     yetkiliAdi: _yetkili,
     musteriImzaPng: _imza,
     firmSnapshot: _snapshot,
-    invoiceEttn: _ettn,
-    invoiceBelgeNo: _belgeNo,
     pdfPath: _pdf,
     replacedById: _replacedBy,
     ...rest

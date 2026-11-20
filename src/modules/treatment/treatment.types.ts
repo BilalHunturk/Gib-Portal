@@ -1,3 +1,5 @@
+import type { CustomerDraft } from "./customer";
+
 /** Ek-1 formundaki uygulama şekli kutuları. */
 export type UygulamaSekli = "pulvinizator" | "ulv" | "jel" | "diger";
 
@@ -51,6 +53,8 @@ export type TreatmentForm = {
   buyerVknTckn: string;
   musteriAdi: string;
   uygulamaAdresi: string;
+  /** Taslak ekranını yeniden kurmak için müşterinin ayrıntıları. */
+  customer?: CustomerDraft;
 
   uygulayicilar: string;
   biocides: FormBiocide[];

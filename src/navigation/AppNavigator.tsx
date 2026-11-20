@@ -8,12 +8,15 @@ import { InvoiceListScreen } from "../screens/InvoiceListScreen";
 import { InvoiceDraftScreen } from "../screens/InvoiceDraftScreen";
 import { GibService } from "../services/gib";
 import { FirmProfileScreen } from "../screens/treatment/FirmProfileScreen";
+import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
 
 export type RootStackParamList = {
   Login: undefined;
   InvoiceList: undefined;
   InvoiceDraft: undefined;
   FirmProfile: undefined;
+  TreatmentForm: { formId?: string } | undefined;
+  TreatmentSign: { formId: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -42,6 +45,7 @@ export function AppNavigator({
           InvoiceList: "invoices",
           InvoiceDraft: "draft",
           FirmProfile: "firm-profile",
+          TreatmentForm: "treatment-form",
         },
       },
     }),
@@ -91,6 +95,17 @@ export function AppNavigator({
               </Stack.Screen>
               <Stack.Screen name="FirmProfile">
                 {({ navigation }) => <FirmProfileScreen onBack={() => navigation.goBack()} />}
+              </Stack.Screen>
+              <Stack.Screen name="TreatmentForm">
+                {({ navigation, route }) => (
+                  <TreatmentFormScreen
+                    gib={gib}
+                    formId={route.params?.formId}
+                    onBack={() => navigation.goBack()}
+                    onOpenProfile={() => navigation.navigate("FirmProfile")}
+                    onGoSign={(formId) => navigation.replace("TreatmentSign", { formId })}
+                  />
+                )}
               </Stack.Screen>
             </>
           )}

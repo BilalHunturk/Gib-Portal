@@ -29,11 +29,20 @@ export async function initDatabase(): Promise<void> {
           useCount INTEGER NOT NULL DEFAULT 1,
           lastUsedAt TEXT NOT NULL,
           createdAt TEXT NOT NULL,
-          updatedAt TEXT NOT NULL
+          updatedAt TEXT NOT NULL,
+          lastInvoiceJson TEXT
         );`
     );
     await statement.executeAsync();
     await statement.finalizeAsync();
+
+    // Mevcut kurulumlarda lastInvoiceJson sütunu yoksa ekle.
+    const cols = (await db.getAllAsync(`PRAGMA table_info(buyers)`)) as Array<{
+      name?: string;
+    }>;
+    if (!cols.some((col) => col.name === "lastInvoiceJson")) {
+      await db.runAsync(`ALTER TABLE buyers ADD COLUMN lastInvoiceJson TEXT`);
+    }
   } catch (err: any) {
     console.warn("initDatabase error:", err);
   }

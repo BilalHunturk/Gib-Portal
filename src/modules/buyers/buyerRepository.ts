@@ -1,21 +1,38 @@
 import { getDatabase, initDatabase } from "../../storage/database";
 import { InvoiceDraftInput } from "../../models/invoiceDraft";
-import { mapInvoiceInputToSavedBuyer } from "./buyerMapper";
-import { SavedBuyer } from "./buyer.types";
+import { mapInvoiceInputToSavedBuyer, matchesBuyerQuery } from "./buyerMapper";
+import { SavedBuyer, SavedInvoiceTemplate } from "./buyer.types";
+
+export { matchesBuyerQuery };
 
 async function sqlAll<T = any>(sql: string, params: any[] = []): Promise<T[]> {
   const db = getDatabase();
   return db.getAllAsync(sql, ...params) as Promise<T[]>;
 }
 
-async function getFirst<T = any>(sql: string, params: any[] = []): Promise<T | null> {
-  const db = getDatabase();
-  return db.getFirstAsync(sql, ...params) as Promise<T | null>;
-}
-
 async function run(sql: string, params: any[] = []): Promise<any> {
   const db = getDatabase();
   return db.runAsync(sql, ...params);
+}
+
+function parseLastInvoice(raw?: string | null): SavedInvoiceTemplate | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as SavedInvoiceTemplate;
+    if (parsed && Array.isArray(parsed.lines)) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function hydrateBuyer(row: SavedBuyer): SavedBuyer {
+  return {
+    ...row,
+    lastInvoice: parseLastInvoice(row.lastInvoiceJson),
+  };
 }
 
 export async function initBuyersTable(): Promise<void> {
@@ -32,7 +49,7 @@ export async function initBuyersTable(): Promise<void> {
     }
   } catch (err) {
     // ignore seeding errors in init
-    console.warn('initBuyersTable seed check error', err);
+    console.warn("initBuyersTable seed check error", err);
   }
 }
 
@@ -54,8 +71,8 @@ export async function seedSampleBuyers(count = 10): Promise<void> {
         `INSERT INTO buyers (
             id, vknTckn, type, displayName, aliciUnvan, aliciAdi, aliciSoyadi,
             vergiDairesi, adres, mahalleSemtIlce, sehir, ulke, tel, eposta, websitesi,
-            useCount, lastUsedAt, createdAt, updatedAt
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            useCount, lastUsedAt, createdAt, updatedAt, lastInvoiceJson
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           id,
           vknTckn,
@@ -76,31 +93,37 @@ export async function seedSampleBuyers(count = 10): Promise<void> {
           now,
           now,
           now,
+          null,
         ]
       );
     }
   });
 }
 
-export async function upsertBuyerFromInvoiceInput(
-  input: InvoiceDraftInput
-): Promise<void> {
-  const candidate = mapInvoiceInputToSavedBuyer(input);
+export async function upsertSavedBuyer(candidate: SavedBuyer): Promise<void> {
   if (!candidate.vknTckn) return;
 
   const db = getDatabase();
+  const invoiceJson =
+    candidate.lastInvoiceJson ??
+    (candidate.lastInvoice ? JSON.stringify(candidate.lastInvoice) : null);
 
   await db.withExclusiveTransactionAsync(async (txn: any) => {
     const existingRaw = await txn.getFirstAsync(
-      `SELECT id, useCount FROM buyers WHERE vknTckn = ? LIMIT 1`,
+      `SELECT id, useCount, lastInvoiceJson FROM buyers WHERE vknTckn = ? LIMIT 1`,
       candidate.vknTckn
     );
-    const existing = existingRaw as { id: string; useCount: number } | null;
+    const existing = existingRaw as {
+      id: string;
+      useCount: number;
+      lastInvoiceJson?: string | null;
+    } | null;
 
     const now = new Date().toISOString();
 
     if (existing) {
       const newUseCount = (existing.useCount || 0) + 1;
+      const nextInvoiceJson = invoiceJson ?? existing.lastInvoiceJson ?? null;
       await txn.runAsync(
         `UPDATE buyers SET
             type = ?,
@@ -118,7 +141,8 @@ export async function upsertBuyerFromInvoiceInput(
             websitesi = ?,
             useCount = ?,
             lastUsedAt = ?,
-            updatedAt = ?
+            updatedAt = ?,
+            lastInvoiceJson = ?
           WHERE vknTckn = ?`,
         [
           candidate.type,
@@ -137,6 +161,7 @@ export async function upsertBuyerFromInvoiceInput(
           newUseCount,
           now,
           now,
+          nextInvoiceJson,
           candidate.vknTckn,
         ]
       );
@@ -145,8 +170,8 @@ export async function upsertBuyerFromInvoiceInput(
         `INSERT INTO buyers (
             id, vknTckn, type, displayName, aliciUnvan, aliciAdi, aliciSoyadi,
             vergiDairesi, adres, mahalleSemtIlce, sehir, ulke, tel, eposta, websitesi,
-            useCount, lastUsedAt, createdAt, updatedAt
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            useCount, lastUsedAt, createdAt, updatedAt, lastInvoiceJson
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           candidate.id,
           candidate.vknTckn,
@@ -167,20 +192,35 @@ export async function upsertBuyerFromInvoiceInput(
           candidate.lastUsedAt,
           candidate.createdAt,
           candidate.updatedAt,
+          invoiceJson,
         ]
       );
     }
   });
 }
 
+export async function upsertBuyerFromInvoiceInput(
+  input: InvoiceDraftInput
+): Promise<void> {
+  const candidate = mapInvoiceInputToSavedBuyer(input);
+  await upsertSavedBuyer(candidate);
+}
+
+/**
+ * Türkçe büyük/küçük harf duyarsız alıcı araması (VKN/TCKN, unvan, ad, soyad).
+ * SQLite'ın LIKE operatörü İ/ı/Ş/ş harflerinde duyarsız çalışmadığı için
+ * en son kullanılan kayıtlar JS tarafında tr-TR ile süzülür.
+ */
 export async function searchBuyers(query: string, limit = 20): Promise<SavedBuyer[]> {
-  if (!query) return [];
-  const like = `%${query.trim()}%`;
-  const items = await sqlAll<SavedBuyer>(
-    `SELECT * FROM buyers WHERE vknTckn LIKE ? OR displayName LIKE ? ORDER BY lastUsedAt DESC LIMIT ?`,
-    [like, like, limit]
+  if (!query || !query.trim()) return [];
+  const all = await sqlAll<SavedBuyer>(
+    `SELECT * FROM buyers ORDER BY lastUsedAt DESC LIMIT 300`,
+    []
   );
-  return items;
+  return all
+    .map(hydrateBuyer)
+    .filter((buyer) => matchesBuyerQuery(buyer, query))
+    .slice(0, limit);
 }
 
 export async function getRecentBuyers(limit = 10): Promise<SavedBuyer[]> {
@@ -188,7 +228,7 @@ export async function getRecentBuyers(limit = 10): Promise<SavedBuyer[]> {
     `SELECT * FROM buyers ORDER BY lastUsedAt DESC LIMIT ?`,
     [limit]
   );
-  return items;
+  return items.map(hydrateBuyer);
 }
 
 export async function deleteBuyer(id: string): Promise<void> {

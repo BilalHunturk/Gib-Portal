@@ -1,5 +1,6 @@
 import { GibClient } from "./gibClient";
 import { GibAuthService } from "./gibAuthService";
+import { CancelActionResult, GibCancelService } from "./gibCancelService";
 import { GibDocumentService } from "./gibDocumentService";
 import { GibInvoiceService } from "./gibInvoiceService";
 import { GibPdfService } from "./gibPdfService";
@@ -23,6 +24,7 @@ import {
 export class GibService {
   private client: GibClient;
   private authService: GibAuthService;
+  private cancelService: GibCancelService;
   private documentService: GibDocumentService;
   private invoiceService: GibInvoiceService;
   private pdfService: GibPdfService;
@@ -37,6 +39,7 @@ export class GibService {
     this.pdfService = new GibPdfService(this.qrService);
 
     this.authService = new GibAuthService(this.client);
+    this.cancelService = new GibCancelService(this.client);
     this.documentService = new GibDocumentService(
       this.client,
       this.pdfService
@@ -98,6 +101,24 @@ export class GibService {
 
   downloadDocument(document: GibDocument): Promise<string> {
     return this.documentService.downloadDocument(document);
+  }
+
+  /** GİB'deki bir faturanın tam detaylarını (alıcı, kalemler, not) getirir. */
+  getInvoiceDetails(ettn: string): Promise<Record<string, any> | null> {
+    return this.documentService.getInvoiceDetails(ettn);
+  }
+
+  /** Onaylanmamış taslak faturayı GİB'den siler. */
+  deleteDraftInvoice(document: GibDocument, reason: string): Promise<CancelActionResult> {
+    return this.cancelService.deleteDraftInvoice(document, reason);
+  }
+
+  /** Onaylanmış fatura için GİB iptal talebi oluşturur. */
+  createCancellationRequest(
+    document: GibDocument,
+    explanation: string
+  ): Promise<CancelActionResult> {
+    return this.cancelService.createCancellationRequest(document, explanation);
   }
 
   createInvoiceDraft(
@@ -196,6 +217,8 @@ export function toGibQueryDate(value: string): string | null {
 
 export { GibClient } from "./gibClient";
 export { GibAuthService } from "./gibAuthService";
+export { GibCancelService } from "./gibCancelService";
+export type { CancelActionResult } from "./gibCancelService";
 export { GibDocumentService } from "./gibDocumentService";
 export { GibInvoiceService } from "./gibInvoiceService";
 export { GibPdfService } from "./gibPdfService";

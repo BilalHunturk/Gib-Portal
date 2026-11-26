@@ -12,6 +12,7 @@ import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
 import { TreatmentSignScreen } from "../screens/treatment/TreatmentSignScreen";
 import { TreatmentArchiveScreen } from "../screens/treatment/TreatmentArchiveScreen";
 import { searchBuyers } from "../modules/buyers/buyerRepository";
+import type { SavedBuyer } from "../modules/buyers/buyer.types";
 import { linkInvoice } from "../modules/treatment/formRules";
 import { InvoicePrefill, buildInvoicePrefill, buyerForInvoice } from "../modules/treatment/invoicePrefill";
 import { SETTING_KEYS, getForm, getSetting, saveForm, setSetting } from "../modules/treatment/treatmentDb";
@@ -20,7 +21,7 @@ import { Alert } from "react-native";
 export type RootStackParamList = {
   Login: undefined;
   InvoiceList: undefined;
-  InvoiceDraft: { prefill?: InvoicePrefill; formId?: string } | undefined;
+  InvoiceDraft: { prefill?: InvoicePrefill; repeatBuyer?: SavedBuyer; formId?: string } | undefined;
   FirmProfile: undefined;
   TreatmentForm: { formId?: string; copyFromId?: string; copyMode?: "copy" | "correction" } | undefined;
   TreatmentSign: { formId: string };
@@ -127,6 +128,9 @@ export function AppNavigator({
                       onLogout();
                     }}
                     onCreateDraft={() => navigation.navigate("InvoiceDraft")}
+                    onRepeatInvoice={(buyer) =>
+                      navigation.navigate("InvoiceDraft", { repeatBuyer: buyer })
+                    }
                     onOpenTreatments={() => navigation.navigate("TreatmentArchive")}
                   />
                 )}
@@ -137,6 +141,7 @@ export function AppNavigator({
                     gib={gib}
                     onBack={() => navigation.goBack()}
                     prefill={route.params?.prefill}
+                    repeatBuyer={route.params?.repeatBuyer}
                     onDraftCreated={(doc, birimFiyat) => {
                       const formId = route.params?.formId;
                       if (formId) {

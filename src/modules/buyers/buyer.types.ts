@@ -1,3 +1,23 @@
+export type SavedInvoiceLine = {
+  malHizmet: string;
+  miktar: string;
+  birim: string;
+  birimFiyat: string;
+  kdvOrani: string;
+  vergiCesidi?: string;
+  iskontoArttm?: "İskonto" | "Artırım";
+  iskontoOrani?: string;
+  iskontoNedeni?: string;
+};
+
+export type SavedInvoiceTemplate = {
+  lines: SavedInvoiceLine[];
+  note?: string;
+  faturaTipi?: string;
+  paraBirimi?: string;
+  dovzTLkur?: string;
+};
+
 export type SavedBuyer = {
   id: string;
   vknTckn: string;
@@ -18,4 +38,6 @@ export type SavedBuyer = {
   lastUsedAt: string;
   createdAt: string;
   updatedAt: string;
+  lastInvoiceJson?: string | null;
+  lastInvoice?: SavedInvoiceTemplate | null;
 };

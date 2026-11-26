@@ -9,7 +9,13 @@ type Props = {
   /** Taslak eşleşti ve henüz onaylanmadıysa SMS onayı sunulur. */
   canApprove: boolean;
   isApproved: boolean;
+  /** Eşleşen belge henüz silinmedi/iptal edilmediyse iptal/silme sunulur. */
+  canCancel?: boolean;
+  isCancelled?: boolean;
+  /** İptal onaylı faturaya talep olarak mı gitti (silinen taslaktan ayırmak için)? */
+  cancelRequested?: boolean;
   onApprove: () => void;
+  onCancel?: () => void;
   onReset: () => void;
 };
 
@@ -18,7 +24,11 @@ export function DraftSuccessCard({
   isPdfBusy,
   canApprove,
   isApproved,
+  canCancel = false,
+  isCancelled = false,
+  cancelRequested = false,
   onApprove,
+  onCancel,
   onReset,
 }: Props) {
   if (!message) {
@@ -33,7 +43,13 @@ export function DraftSuccessCard({
         </View>
         <View style={styles.successTextBlock}>
           <Text style={styles.successTitle}>
-            {isApproved ? "Fatura onaylandı" : "Taslak oluşturuldu"}
+            {isCancelled
+              ? cancelRequested
+                ? "İptal talebi iletildi"
+                : "Taslak silindi"
+              : isApproved
+                ? "Fatura onaylandı"
+                : "Taslak oluşturuldu"}
           </Text>
           <Text style={styles.successText}>{message}</Text>
         </View>
@@ -46,6 +62,18 @@ export function DraftSuccessCard({
           disabled={isPdfBusy}
         >
           <Text style={styles.approveInlineButtonText}>SMS ile Onayla</Text>
+        </Pressable>
+      ) : null}
+
+      {canCancel && onCancel ? (
+        <Pressable
+          style={[styles.newInvoiceInlineButton, { borderColor: "#f5b5ae" }, isPdfBusy && styles.disabledButton]}
+          onPress={onCancel}
+          disabled={isPdfBusy}
+        >
+          <Text style={[styles.newInvoiceInlineButtonText, { color: "#b00020" }]}>
+            {isApproved ? "İptal Talebi Oluştur" : "Taslağı Sil / İptal Et"}
+          </Text>
         </Pressable>
       ) : null}
 

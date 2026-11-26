@@ -117,6 +117,23 @@ describe("buildTreatmentFormHtml", () => {
     expect(html).toContain("☐ DİĞER");
   });
 
+  it("prints end date next to start date when bitisTarihi is set", () => {
+    const html = buildTreatmentFormHtml(
+      signedForm({ tarih: "2026-11-20", bitisTarihi: "2026-11-22" }),
+      profile()
+    );
+    expect(html).toContain("20.11.2026 – 22.11.2026 · 10:00 – 11:00");
+  });
+
+  it("prints a single date when the job ends the same day", () => {
+    const html = buildTreatmentFormHtml(
+      signedForm({ tarih: "2026-11-20", bitisTarihi: "2026-11-20" }),
+      profile()
+    );
+    expect(html).toContain("20.11.2026 · 10:00 – 11:00");
+    expect(html).not.toContain("20.11.2026 – 20.11.2026");
+  });
+
   it("shows daire sayısı only for mesken", () => {
     expect(buildTreatmentFormHtml(signedForm(), profile())).not.toContain("Mesken İse Daire Sayısı");
     const mesken = buildTreatmentFormHtml(signedForm({ yerTuru: "mesken", daireSayisi: "12" }), profile());

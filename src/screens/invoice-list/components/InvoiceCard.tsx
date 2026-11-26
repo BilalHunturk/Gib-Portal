@@ -1,7 +1,12 @@
 import { memo } from "react";
 import { Pressable, Text, View } from "react-native";
 
-import { GibDocument, isApprovedStatus } from "../../../models/gibDocument";
+import {
+  GibDocument,
+  isApprovedStatus,
+  isCancelledOrDeletedStatus,
+  isPendingDraftStatus,
+} from "../../../models/gibDocument";
 import { Badge, Button } from "../../../ui";
 import { styles } from "../styles";
 
@@ -10,11 +15,14 @@ type InvoiceCardProps = {
   loading: boolean;
   isOpening: boolean;
   isSharing: boolean;
+  isRepeating?: boolean;
   isBusy: boolean;
   /** Geri çağrılar belgeyi alır; ekran bunları sabit tutar ki kartlar boşuna yeniden çizilmesin. */
   onOpenPdf: (doc: GibDocument) => void;
   onSharePdf: (doc: GibDocument) => void;
   onApprove: (doc: GibDocument) => void;
+  onCancel?: (doc: GibDocument) => void;
+  onRepeat?: (doc: GibDocument) => void;
   /** Toplu onay için seçili mi (yalnızca onaylanabilir belgelerde gösterilir). */
   selected?: boolean;
   onToggleSelect?: (doc: GibDocument) => void;
@@ -24,7 +32,7 @@ function statusBadge(status: string) {
   if (isApprovedStatus(status)) {
     return <Badge label="Onaylandı" tone="success" />;
   }
-  if (/iptal|silin/i.test(status)) {
+  if (isCancelledOrDeletedStatus(status)) {
     return <Badge label={status} tone="danger" />;
   }
   return <Badge label={status || "Taslak"} tone="warning" />;
@@ -35,15 +43,22 @@ export const InvoiceCard = memo(function InvoiceCard({
   loading,
   isOpening,
   isSharing,
+  isRepeating = false,
   isBusy,
   onOpenPdf,
   onSharePdf,
   onApprove,
+  onCancel,
+  onRepeat,
   selected = false,
   onToggleSelect,
 }: InvoiceCardProps) {
-  const actionsDisabled = loading || isBusy;
-  const canApprove = Boolean(document.ettn) && !isApprovedStatus(document.onayDurumu);
+  const actionsDisabled = loading || isBusy || isRepeating;
+  const isApproved = isApprovedStatus(document.onayDurumu);
+  const isCancelled = isCancelledOrDeletedStatus(document.onayDurumu);
+  const canApprove = Boolean(document.ettn) && isPendingDraftStatus(document.onayDurumu);
+  const canCancel = Boolean(document.ettn) && !isCancelled && Boolean(onCancel);
+  const canRepeat = Boolean(document.ettn) && Boolean(onRepeat);
   const meta = [document.tarih?.replace(/-/g, "."), document.tutar && `${document.tutar} TL`]
     .filter(Boolean)
     .join(" · ");
@@ -114,6 +129,34 @@ export const InvoiceCard = memo(function InvoiceCard({
           />
         ) : null}
       </View>
+
+      {canRepeat || canCancel ? (
+        <View style={styles.itemActions}>
+          {canRepeat && onRepeat ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              title="Tekrar Kes"
+              onPress={() => onRepeat(document)}
+              loading={isRepeating}
+              disabled={actionsDisabled}
+              flex
+              accessibilityLabel="Bu faturanın bilgileriyle yeni fatura oluştur"
+            />
+          ) : null}
+          {canCancel && onCancel ? (
+            <Button
+              size="sm"
+              variant="danger"
+              title={isApproved ? "İptal Talebi" : "Taslağı Sil"}
+              onPress={() => onCancel(document)}
+              disabled={actionsDisabled}
+              flex
+              accessibilityLabel={isApproved ? "İptal talebi oluştur" : "Taslak faturayı sil"}
+            />
+          ) : null}
+        </View>
+      ) : null}
     </Pressable>
   );
 });

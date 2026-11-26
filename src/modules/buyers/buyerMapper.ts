@@ -1,5 +1,32 @@
 import { InvoiceDraftInput } from "../../models/invoiceDraft";
-import { SavedBuyer } from "./buyer.types";
+import { SavedBuyer, SavedInvoiceTemplate } from "./buyer.types";
+import { toTrDecimal } from "./gibInvoiceMapper";
+
+export function buildTemplateFromInvoiceInput(
+  input: InvoiceDraftInput
+): SavedInvoiceTemplate | null {
+  if (!Array.isArray(input.lines) || input.lines.length === 0) {
+    return null;
+  }
+
+  return {
+    lines: input.lines.map((line) => ({
+      malHizmet: line.malHizmet || "",
+      miktar: toTrDecimal(line.miktar, "1"),
+      birim: line.birim || "C62",
+      birimFiyat: toTrDecimal(line.birimFiyat, ""),
+      kdvOrani: toTrDecimal(line.kdvOrani, "20"),
+      vergiCesidi: line.vergiCesidi || "",
+      iskontoArttm: line.iskontoArttm || "İskonto",
+      iskontoOrani: toTrDecimal(line.iskontoOrani, "0"),
+      iskontoNedeni: line.iskontoNedeni || "",
+    })),
+    note: input.not || "",
+    faturaTipi: input.faturaTipi || "SATIS",
+    paraBirimi: input.paraBirimi || "TRY",
+    dovzTLkur: toTrDecimal(input.dovzTLkur, "0"),
+  };
+}
 
 export function mapInvoiceInputToSavedBuyer(input: InvoiceDraftInput): SavedBuyer {
   const now = new Date().toISOString();
@@ -7,6 +34,7 @@ export function mapInvoiceInputToSavedBuyer(input: InvoiceDraftInput): SavedBuye
   const displayName = isCorporate
     ? input.aliciUnvan
     : `${input.aliciAdi || ""} ${input.aliciSoyadi || ""}`.trim();
+  const lastInvoice = buildTemplateFromInvoiceInput(input);
 
   return {
     id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
@@ -28,5 +56,25 @@ export function mapInvoiceInputToSavedBuyer(input: InvoiceDraftInput): SavedBuye
     lastUsedAt: now,
     createdAt: now,
     updatedAt: now,
-  } as SavedBuyer;
+    lastInvoice,
+    lastInvoiceJson: lastInvoice ? JSON.stringify(lastInvoice) : null,
+  };
+}
+
+function normalizeTr(value: string): string {
+  return String(value ?? "").toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
+}
+
+export function matchesBuyerQuery(buyer: SavedBuyer, query: string): boolean {
+  const q = normalizeTr(query);
+  if (!q) return true;
+
+  return [
+    buyer.vknTckn,
+    buyer.displayName,
+    buyer.aliciUnvan,
+    buyer.aliciAdi,
+    buyer.aliciSoyadi,
+    `${buyer.aliciAdi || ""} ${buyer.aliciSoyadi || ""}`,
+  ].some((field) => normalizeTr(field || "").includes(q));
 }

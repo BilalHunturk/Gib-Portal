@@ -48,6 +48,13 @@ export function formatTrDate(iso: string): string {
   return m ? `${m[3]}.${m[2]}.${m[1]}` : iso ?? "";
 }
 
+/** Bitiş tarihi varsa "20.11.2026 – 21.11.2026", yoksa "20.11.2026". */
+export function formatTreatmentDateRange(tarih: string, bitisTarihi?: string): string {
+  const start = formatTrDate(tarih);
+  const end = bitisTarihi?.trim() ? formatTrDate(bitisTarihi.trim()) : "";
+  return end && end !== start ? `${start} – ${end}` : start;
+}
+
 function img(src: string | undefined, className: string): string {
   return src && src.startsWith("data:image/") ? `<img class="${className}" src="${src}" />` : "";
 }
@@ -109,7 +116,8 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
           )
           .join("")}</div>`;
 
-  const timeText = `${formatTrDate(form.tarih)} · ${form.baslangicSaati} – ${form.bitisSaati}`;
+  const dateText = formatTreatmentDateRange(form.tarih, form.bitisTarihi);
+  const timeText = `${dateText} · ${form.baslangicSaati} – ${form.bitisSaati}`;
 
   return `<!DOCTYPE html>
 <html lang="tr"><head><meta charset="utf-8" />

@@ -4,9 +4,19 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Alert, FlatList, Pressable, RefreshControl, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { GibDocument } from "../models/gibDocument";
+import {
+  CANCEL_REQUESTED_STATUS,
+  DELETED_STATUS,
+  GibDocument,
+  markCancelRequested,
+} from "../models/gibDocument";
+import { listCancelRequestEttns } from "../modules/cancel/cancelRequestStore";
 import { SmsApprovalModal } from "../modules/approval/SmsApprovalModal";
-import { GibService } from "../services/gib";
+import { CancelInvoiceModal } from "../modules/cancel/CancelInvoiceModal";
+import type { SavedBuyer } from "../modules/buyers/buyer.types";
+import { upsertSavedBuyer } from "../modules/buyers/buyerRepository";
+import { mapGibInvoiceDetailToSavedBuyer } from "../modules/buyers/gibInvoiceMapper";
+import { CancelActionResult, GibService } from "../services/gib";
 import { Button, SegmentedControl, colors, spacing } from "../ui";
 import {
   DateRangeFilter,
@@ -36,10 +46,17 @@ type Props = {
   gib: GibService;
   onLogout: () => void;
   onCreateDraft?: () => void;
+  onRepeatInvoice?: (buyer: SavedBuyer) => void;
   onOpenTreatments?: () => void;
 };
 
-export function InvoiceListScreen({ gib, onLogout, onCreateDraft, onOpenTreatments }: Props) {
+export function InvoiceListScreen({
+  gib,
+  onLogout,
+  onCreateDraft,
+  onRepeatInvoice,
+  onOpenTreatments,
+}: Props) {
   const insets = useSafeAreaInsets();
   const list = useInvoiceList({ gib });
   const pdfActions = useInvoiceListPdfActions({ gib, loading: list.loading });
@@ -48,6 +65,8 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft, onOpenTreatmen
   const [status, setStatus] = useState<StatusFilter>("all");
   // Onay modalına gidecek belgeler: tek kart için 1, toplu onayda seçilenler.
   const [approvalTargets, setApprovalTargets] = useState<GibDocument[] | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<GibDocument | null>(null);
+  const [repeatingEttn, setRepeatingEttn] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
 
   useEffect(() => {
@@ -56,11 +75,23 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft, onOpenTreatmen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.documents]);
 
-  const visibleDocuments = useMemo(
-    () => filterDocuments(list.documents, { query, status }),
-    [list.documents, query, status]
+  // Bu telefondan iptal talebi gönderilen faturalar (GİB hâlâ "Onaylandı" gösterebilir).
+  const [cancelRequested, setCancelRequested] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    listCancelRequestEttns()
+      .then(setCancelRequested)
+      .catch((err) => console.warn("iptal talepleri okunamadı", err));
+  }, [list.documents]);
+  const documents = useMemo(
+    () => markCancelRequested(list.documents, cancelRequested),
+    [list.documents, cancelRequested]
   );
-  const counts = useMemo(() => countByStatus(list.documents, query), [list.documents, query]);
+
+  const visibleDocuments = useMemo(
+    () => filterDocuments(documents, { query, status }),
+    [documents, query, status]
+  );
+  const counts = useMemo(() => countByStatus(documents, query), [documents, query]);
 
   const visibleApprovable = useMemo(
     () => approvableDocuments(visibleDocuments),
@@ -68,8 +99,8 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft, onOpenTreatmen
   );
   // Seçim, listede hâlâ onaylanabilir duran belgelerle sınırlı tutulur.
   const selection = useMemo(
-    () => selectedDocuments(list.documents, selectedIds),
-    [list.documents, selectedIds]
+    () => selectedDocuments(documents, selectedIds),
+    [documents, selectedIds]
   );
   const allVisibleSelected =
     visibleApprovable.length > 0 && visibleApprovable.every((doc) => selectedIds.has(doc.ettn));
@@ -89,11 +120,31 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft, onOpenTreatmen
   }
 
   // Kart geri çağrıları sabit kalır; seçim değişince yalnızca o kart yeniden çizilir.
-  const handlers = useRef({ pdfActions });
-  handlers.current = { pdfActions };
+  const handlers = useRef({ pdfActions, gib, onRepeatInvoice });
+  handlers.current = { pdfActions, gib, onRepeatInvoice };
   const openPdf = useCallback((doc: GibDocument) => handlers.current.pdfActions.openDocumentPdf(doc), []);
   const sharePdf = useCallback((doc: GibDocument) => handlers.current.pdfActions.shareDocumentPdf(doc), []);
   const approveOne = useCallback((doc: GibDocument) => setApprovalTargets([doc]), []);
+  const cancelOne = useCallback((doc: GibDocument) => setCancelTarget(doc), []);
+  const repeatOne = useCallback(async (doc: GibDocument) => {
+    if (!handlers.current.onRepeatInvoice || !doc.ettn) return;
+    setRepeatingEttn(doc.ettn);
+    try {
+      const detail = await handlers.current.gib.getInvoiceDetails(doc.ettn);
+      if (!detail) {
+        Alert.alert("Bilgi Alınamadı", "GİB'den bu faturanın detayları alınamadı.");
+        return;
+      }
+      const buyer = mapGibInvoiceDetailToSavedBuyer(detail);
+      // Yerel hafızaya da kaydet ki sonraki faturalarda isim yazınca doğrudan çıksın.
+      upsertSavedBuyer(buyer).catch((err) => console.warn("repeat buyer cache failed", err));
+      handlers.current.onRepeatInvoice(buyer);
+    } catch (err: any) {
+      Alert.alert("Hata", err?.message ?? "Fatura detayları alınamadı.");
+    } finally {
+      setRepeatingEttn(null);
+    }
+  }, []);
   const toggleOne = useCallback(
     (doc: GibDocument) => setSelectedIds((prev) => toggleSelection(prev, doc.ettn)),
     []
@@ -102,6 +153,21 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft, onOpenTreatmen
   function handleApproved(updated: GibDocument[]) {
     list.replaceDocuments(updated);
     setSelectedIds(new Set());
+  }
+
+  function handleCancelled(doc: GibDocument, result: CancelActionResult) {
+    const nextStatus =
+      result.mode === "cancellation_requested" ? CANCEL_REQUESTED_STATUS : DELETED_STATUS;
+    list.replaceDocuments([{ ...doc, onayDurumu: nextStatus }]);
+    if (result.mode === "cancellation_requested") {
+      setCancelRequested((prev) => new Set(prev).add(doc.ettn));
+    }
+    setSelectedIds((prev) => {
+      if (!prev.has(doc.ettn)) return prev;
+      const next = new Set(prev);
+      next.delete(doc.ettn);
+      return next;
+    });
   }
 
   const summary = `${formatDateRange(list.startDate, list.endDate)}${
@@ -213,10 +279,13 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft, onOpenTreatmen
               loading={list.loading}
               isOpening={state.isOpening}
               isSharing={state.isSharing}
-              isBusy={state.isBusy}
+              isRepeating={repeatingEttn === item.ettn}
+              isBusy={state.isBusy || Boolean(repeatingEttn)}
               onOpenPdf={openPdf}
               onSharePdf={sharePdf}
               onApprove={approveOne}
+              onCancel={cancelOne}
+              onRepeat={onRepeatInvoice ? repeatOne : undefined}
               selected={selectedIds.has(item.ettn)}
               onToggleSelect={toggleOne}
             />
@@ -259,6 +328,16 @@ export function InvoiceListScreen({ gib, onLogout, onCreateDraft, onOpenTreatmen
           documents={approvalTargets}
           onClose={() => setApprovalTargets(null)}
           onApproved={handleApproved}
+        />
+      ) : null}
+
+      {cancelTarget ? (
+        <CancelInvoiceModal
+          visible
+          gib={gib}
+          document={cancelTarget}
+          onClose={() => setCancelTarget(null)}
+          onCompleted={handleCancelled}
         />
       ) : null}
     </View>

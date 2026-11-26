@@ -1,4 +1,5 @@
 import type { InvoicePrefill } from "../../../modules/treatment/invoicePrefill";
+import type { SavedBuyer, SavedInvoiceTemplate } from "../../../modules/buyers/buyer.types";
 import { useState } from "react";
 import { Alert } from "react-native";
 
@@ -186,22 +187,76 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
   function applyPrefill(prefill: InvoicePrefill) {
     const b = prefill.buyer;
     if (b) {
-      setBuyerType(b.type === "person" ? "person" : "corporate");
-      setVknTckn(b.vknTckn || "");
-      setAliciUnvan(b.aliciUnvan || "");
-      setAliciAdi(b.aliciAdi || "");
-      setAliciSoyadi(b.aliciSoyadi || "");
-      setVergiDairesi(b.vergiDairesi || "");
-      setAdres(b.adres || "");
-      setMahalleSemtIlce(b.mahalleSemtIlce || "");
-      setSehir(b.sehir || "");
-      setUlke(b.ulke || "Türkiye");
-      setTel(b.tel || "");
-      setEposta(b.eposta || "");
-      setWebsitesi(b.websitesi || "");
+      applyBuyerFields(b);
     }
     setLines([{ ...createLine(), ...prefill.line }]);
     setNote(prefill.note);
+  }
+
+  function applyBuyerFields(b: SavedBuyer) {
+    setBuyerType(b.type === "person" ? "person" : "corporate");
+    setVknTckn(b.vknTckn || "");
+    setAliciUnvan(b.aliciUnvan || "");
+    setAliciAdi(b.aliciAdi || "");
+    setAliciSoyadi(b.aliciSoyadi || "");
+    setVergiDairesi(b.vergiDairesi || "");
+    setAdres(b.adres || "");
+    setMahalleSemtIlce(b.mahalleSemtIlce || "");
+    setSehir(b.sehir || "");
+    setUlke(b.ulke || "Türkiye");
+    setTel(b.tel || "");
+    setEposta(b.eposta || "");
+    setWebsitesi(b.websitesi || "");
+  }
+
+  function applySavedInvoiceTemplate(template: SavedInvoiceTemplate) {
+    if (Array.isArray(template.lines) && template.lines.length > 0) {
+      setLines(
+        template.lines.map((line) => ({
+          ...createLine(),
+          malHizmet: line.malHizmet || "",
+          miktar: line.miktar || "1",
+          birim: line.birim || "C62",
+          birimFiyat: line.birimFiyat || "",
+          kdvOrani: line.kdvOrani || "20",
+          vergiCesidi: line.vergiCesidi || "",
+          iskontoArttm: line.iskontoArttm === "Artırım" ? "Artırım" : "İskonto",
+          iskontoOrani: line.iskontoOrani || "0",
+          iskontoNedeni: line.iskontoNedeni || "",
+        }))
+      );
+    }
+    if (template.note !== undefined) {
+      setNote(template.note);
+    }
+    if (template.faturaTipi) {
+      setFaturaTipi(template.faturaTipi);
+    }
+    if (template.paraBirimi) {
+      setParaBirimi(template.paraBirimi);
+    }
+    if (template.dovzTLkur !== undefined) {
+      setDovzTLkur(template.dovzTLkur);
+    }
+  }
+
+  /** Kullanıcının kalemlerde henüz manuel bir değer girip girmediğini kontrol eder. */
+  function hasCustomLines() {
+    if (lines.length > 1) return true;
+    const first = lines[0];
+    if (!first) return false;
+    return Boolean(first.malHizmet.trim() || first.birimFiyat.trim());
+  }
+
+  /** Kayıtlı alıcıyı (ve istenirse önceki fatura kalemlerini) forma uygular. */
+  function applySavedBuyer(
+    buyer: SavedBuyer,
+    options: { includeTemplate?: boolean } = {}
+  ) {
+    applyBuyerFields(buyer);
+    if (options.includeTemplate && buyer.lastInvoice) {
+      applySavedInvoiceTemplate(buyer.lastInvoice);
+    }
   }
 
   function resetFormAfterSuccess() {
@@ -289,6 +344,9 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
     buildCurrentInvoiceInput,
     resetFormAfterSuccess,
     applyPrefill,
+    applySavedBuyer,
+    applySavedInvoiceTemplate,
+    hasCustomLines,
   };
 }
 

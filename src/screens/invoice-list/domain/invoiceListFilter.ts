@@ -1,6 +1,6 @@
 import dayjs from "dayjs";
 
-import { GibDocument, isApprovedStatus } from "../../../models/gibDocument";
+import { GibDocument, isApprovedStatus, isPendingDraftStatus } from "../../../models/gibDocument";
 
 export type StatusFilter = "all" | "draft" | "approved";
 
@@ -15,8 +15,8 @@ function normalize(value: string) {
 
 export function matchesStatus(doc: GibDocument, status: StatusFilter) {
   if (status === "all") return true;
-  const approved = isApprovedStatus(doc.onayDurumu);
-  return status === "approved" ? approved : !approved;
+  if (status === "approved") return isApprovedStatus(doc.onayDurumu);
+  return isPendingDraftStatus(doc.onayDurumu);
 }
 
 /** Alıcı adı, belge no, VKN/TCKN veya ETTN içinde arar. */
@@ -40,8 +40,9 @@ export function filterDocuments(
 export function countByStatus(docs: GibDocument[], query: string) {
   const searched = docs.filter((doc) => matchesQuery(doc, query));
   const approved = searched.filter((doc) => isApprovedStatus(doc.onayDurumu)).length;
+  const draft = searched.filter((doc) => isPendingDraftStatus(doc.onayDurumu)).length;
 
-  return { all: searched.length, approved, draft: searched.length - approved };
+  return { all: searched.length, approved, draft };
 }
 
 /** "1–9 Kasım 2026", "28 Ekim – 3 Kasım 2026", "30 Aralık 2025 – 2 Ocak 2026" */

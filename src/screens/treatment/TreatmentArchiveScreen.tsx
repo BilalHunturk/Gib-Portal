@@ -3,7 +3,7 @@ import React, { useCallback, useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { formatTrDate } from "../../modules/treatment/formHtml";
+import { formatTreatmentDateRange } from "../../modules/treatment/formHtml";
 import { deleteFormPdf, ensureFormPdf } from "../../modules/treatment/formPdf";
 import { matchesFormQuery, sortForms } from "../../modules/treatment/formSearch";
 import { deleteForm, getFirmProfile, getForm, initTreatmentTables, listForms, saveForm } from "../../modules/treatment/treatmentDb";
@@ -109,7 +109,7 @@ export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenS
       >
         <View style={[styles.row, { justifyContent: "space-between" }]}>
           <Text style={styles.muted}>
-            {item.formNo ?? "Taslak"} · {formatTrDate(item.tarih)}
+            {item.formNo ?? "Taslak"} · {formatTreatmentDateRange(item.tarih, item.bitisTarihi)}
           </Text>
           <View style={[styles.row, { alignItems: "center" }]}>
             {statusBadge(item)}

@@ -5,11 +5,14 @@ import { GibDocument } from "../../../models/gibDocument";
 import { InvoiceDraftInput } from "../../../models/invoiceDraft";
 import { GibService } from "../../../services/gib";
 import { upsertBuyerFromInvoiceInput } from "../../../modules/buyers/buyerRepository";
+import { formatMoney } from "../domain/invoiceDraftCalculations";
+import type { DraftTotals } from "../types";
 
 type UseInvoiceDraftCreationParams = {
   gib: GibService;
   validateForm: () => string;
   buildInput: () => InvoiceDraftInput;
+  totals: DraftTotals;
 };
 
 type UseInvoiceDraftCreationResult = {
@@ -28,6 +31,7 @@ export function useInvoiceDraftCreation({
   gib,
   validateForm,
   buildInput,
+  totals,
 }: UseInvoiceDraftCreationParams): UseInvoiceDraftCreationResult {
   const [loading, setLoading] = useState(false);
   const [resultText, setResultText] = useState("");
@@ -53,13 +57,36 @@ export function useInvoiceDraftCreation({
       return;
     }
 
+    const input = buildInput();
+    const buyerName =
+      input.aliciUnvan.trim() ||
+      `${input.aliciAdi} ${input.aliciSoyadi}`.trim() ||
+      input.vknTckn;
+
+    Alert.alert(
+      "Taslak Oluşturma Onayı",
+      `Alıcı: ${buyerName}\nÖdenecek Tutar: ${formatMoney(totals.genelToplam)} TL\n\nÖNEMLİ UYARI: Fatura taslağı GİB sisteminde oluşturulduktan sonra üzerinde tekrar değişiklik yapılamaz. Hatalı bilgi olması durumunda taslağı silip yeniden oluşturmanız gerekir.\n\nTüm bilgileri kontrol ettiyseniz taslak oluşturulsun mu?`,
+      [
+        { text: "Vazgeç ve Kontrol Et", style: "cancel" },
+        {
+          text: "Evet, Taslak Oluştur",
+          style: "destructive",
+          onPress: () => {
+            void executeCreateDraft(input);
+          },
+        },
+      ]
+    );
+  }
+
+  async function executeCreateDraft(draftInput: InvoiceDraftInput) {
     try {
       setLoading(true);
       setResultText("");
       setCreatedDocument(null);
       setCreatedMessage("");
 
-      const result = await gib.createInvoiceDraft(buildInput());
+      const result = await gib.createInvoiceDraft(draftInput);
       const input = result.input;
 
       setResultText(JSON.stringify(result.raw, null, 2));
@@ -68,13 +95,13 @@ export function useInvoiceDraftCreation({
 
       setCreatedMessage(
         result.document
-          ? "Fatura taslağı oluşturuldu. PDF görüntüleyebilir veya paylaşabilirsiniz."
+          ? "Fatura taslağı oluşturuldu. PDF görüntüleyebilir, paylaşabilir veya SMS ile onaylayabilirsiniz."
           : "Fatura taslağı oluşturuldu ancak belge otomatik eşleştirilemedi. Faturalar ekranından açabilirsiniz."
       );
 
       Alert.alert("Başarılı", "Fatura taslağı oluşturuldu.");
 
-      // Alıcıyı yerel hafızaya kaydet; başarı akışını bekletme/bozma.
+      // Alıcıyı ve son fatura kalemlerini yerel hafızaya kaydet; başarı akışını bekletme/bozma.
       upsertBuyerFromInvoiceInput(input).catch((e) =>
         console.warn("buyer upsert failed", e)
       );

@@ -10,6 +10,7 @@ export type FormErrorField =
   | "digerSekilAciklama"
   | "hedefZararli"
   | "tarih"
+  | "bitisTarihi"
   | "baslangicSaati"
   | "bitisSaati"
   | "daireSayisi"
@@ -44,10 +45,24 @@ export function validateForDraft(form: TreatmentForm, profile: FirmProfile | nul
   }
   if (blank(form.hedefZararli)) errors.hedefZararli = REQUIRED;
   if (!DATE.test(form.tarih ?? "")) errors.tarih = REQUIRED;
+  const hasEndDate = Boolean(form.bitisTarihi?.trim());
+  if (hasEndDate) {
+    if (!DATE.test(form.bitisTarihi!.trim())) {
+      errors.bitisTarihi = "Tarih GG.AA.YYYY olmalı";
+    } else if (DATE.test(form.tarih ?? "") && form.bitisTarihi!.trim() < form.tarih) {
+      errors.bitisTarihi = "Bitiş tarihi başlangıçtan önce olamaz";
+    }
+  }
+  const isMultiDay =
+    hasEndDate &&
+    DATE.test(form.tarih ?? "") &&
+    DATE.test(form.bitisTarihi!.trim()) &&
+    form.bitisTarihi!.trim() > form.tarih;
+
   if (!TIME.test(form.baslangicSaati ?? "")) errors.baslangicSaati = "Saat SS:DD olmalı";
   if (!TIME.test(form.bitisSaati ?? "")) {
     errors.bitisSaati = "Saat SS:DD olmalı";
-  } else if (TIME.test(form.baslangicSaati ?? "") && form.bitisSaati <= form.baslangicSaati) {
+  } else if (!isMultiDay && TIME.test(form.baslangicSaati ?? "") && form.bitisSaati <= form.baslangicSaati) {
     errors.bitisSaati = "Bitiş saati başlangıçtan sonra olmalı";
   }
   if (form.yerTuru === "mesken" && blank(form.daireSayisi)) errors.daireSayisi = REQUIRED;
@@ -55,6 +70,26 @@ export function validateForDraft(form: TreatmentForm, profile: FirmProfile | nul
   if (blank(form.oneriler)) errors.oneriler = REQUIRED;
 
   return errors;
+}
+
+/**
+ * Başlangıç tarihi değişince bitiş tarihi de kayar: bitiş boşsa, başlangıçla
+ * aynı gündeyse ya da yeni başlangıçtan önce kalıyorsa yeni başlangıç olur.
+ * Böylece dünkü işin formunu bugün yazmak iki günlük iş gibi görünmez.
+ * Bilerek ileri bir güne ayarlanmış bitiş tarihine dokunulmaz.
+ *
+ * `previousStart`: son geçerli başlangıç tarihi. Kullanıcı tarihi silip yeniden
+ * yazarken form.tarih arada yarım kalır ("25.11.202"); karşılaştırma ona göre yapılır.
+ */
+export function withStartDate(
+  form: TreatmentForm,
+  tarih: string,
+  previousStart: string = form.tarih
+): Partial<TreatmentForm> {
+  if (!DATE.test(tarih)) return { tarih };
+  const end = form.bitisTarihi?.trim() ?? "";
+  const followsStart = !DATE.test(end) || end === previousStart || end < tarih;
+  return followsStart ? { tarih, bitisTarihi: tarih } : { tarih };
 }
 
 /** İmzalanabilir mi? Boş nesne = evet. */
@@ -167,9 +202,11 @@ export function draftFromForm(
   if (mode === "correction") {
     return { ...draft, replacesId: old.id, invoiceEttn, invoiceBelgeNo };
   }
+  const today = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
   return {
     ...draft,
-    tarih: `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`,
+    tarih: today,
+    bitisTarihi: today,
     baslangicSaati: `${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
     bitisSaati: "",
   };

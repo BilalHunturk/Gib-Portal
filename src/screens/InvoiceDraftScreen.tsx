@@ -5,9 +5,18 @@ import {
   ScrollView,
 } from "react-native";
 
-import { GibDocument, isApprovedStatus } from "../models/gibDocument";
+import {
+  GibDocument,
+  CANCEL_REQUESTED_STATUS,
+  DELETED_STATUS,
+  isApprovedStatus,
+  isCancelRequestedStatus,
+  isCancelledOrDeletedStatus,
+} from "../models/gibDocument";
 import type { InvoicePrefill } from "../modules/treatment/invoicePrefill";
+import type { SavedBuyer } from "../modules/buyers/buyer.types";
 import { SmsApprovalModal } from "../modules/approval/SmsApprovalModal";
+import { CancelInvoiceModal } from "../modules/cancel/CancelInvoiceModal";
 import { GibService } from "../services/gib";
 import {
   AddressCard,
@@ -33,22 +42,29 @@ type Props = {
   onBack: () => void;
   /** İlaçlama formundan gelindiyse alıcı, kalem ve not hazır gelir. */
   prefill?: InvoicePrefill;
+  /** Geçmiş bir faturadan "Tekrar Kes" ile gelindiyse alıcı ve kalemler hazır gelir. */
+  repeatBuyer?: SavedBuyer;
   /** Taslak GİB'de oluşunca bir kez çağrılır (ilk kalemin birim fiyatıyla). */
   onDraftCreated?: (doc: GibDocument, birimFiyat: string) => void;
 };
 
-export function InvoiceDraftScreen({ gib, onBack, prefill, onDraftCreated }: Props) {
+export function InvoiceDraftScreen({ gib, onBack, prefill, repeatBuyer, onDraftCreated }: Props) {
   const form = useInvoiceDraftForm();
   const prefillApplied = useRef(false);
 
   useEffect(() => {
-    if (prefill && !prefillApplied.current) {
-      prefillApplied.current = true;
-      form.applyPrefill(prefill);
+    if (!prefillApplied.current) {
+      if (prefill) {
+        prefillApplied.current = true;
+        form.applyPrefill(prefill);
+      } else if (repeatBuyer) {
+        prefillApplied.current = true;
+        form.applySavedBuyer(repeatBuyer, { includeTemplate: true });
+      }
     }
     // Yalnızca ilk açılışta uygulanır.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefill]);
+  }, [prefill, repeatBuyer]);
 
   const {
     loading,
@@ -63,6 +79,7 @@ export function InvoiceDraftScreen({ gib, onBack, prefill, onDraftCreated }: Pro
     gib,
     validateForm: form.validateForm,
     buildInput: form.buildCurrentInvoiceInput,
+    totals: form.totals,
   });
 
   const {
@@ -78,7 +95,11 @@ export function InvoiceDraftScreen({ gib, onBack, prefill, onDraftCreated }: Pro
   });
 
   const [approvalVisible, setApprovalVisible] = useState(false);
+  const [cancelVisible, setCancelVisible] = useState(false);
   const isApproved = Boolean(createdDocument && isApprovedStatus(createdDocument.onayDurumu));
+  const isCancelled = Boolean(
+    createdDocument && isCancelledOrDeletedStatus(createdDocument.onayDurumu)
+  );
 
   const reportedEttn = useRef<string | null>(null);
   useEffect(() => {
@@ -122,9 +143,13 @@ export function InvoiceDraftScreen({ gib, onBack, prefill, onDraftCreated }: Pro
         <DraftSuccessCard
           message={createdMessage}
           isPdfBusy={isPdfBusy}
-          canApprove={Boolean(createdDocument) && !isApproved}
+          canApprove={Boolean(createdDocument) && !isApproved && !isCancelled}
           isApproved={isApproved}
+          canCancel={Boolean(createdDocument?.ettn) && !isCancelled}
+          isCancelled={isCancelled}
+          cancelRequested={Boolean(createdDocument && isCancelRequestedStatus(createdDocument.onayDurumu))}
           onApprove={() => setApprovalVisible(true)}
+          onCancel={() => setCancelVisible(true)}
           onReset={resetFormAfterSuccess}
         />
       </ScrollView>
@@ -148,6 +173,20 @@ export function InvoiceDraftScreen({ gib, onBack, prefill, onDraftCreated }: Pro
           documents={[createdDocument]}
           onClose={() => setApprovalVisible(false)}
           onApproved={([updated]) => setCreatedDocument(updated)}
+        />
+      ) : null}
+
+      {createdDocument ? (
+        <CancelInvoiceModal
+          visible={cancelVisible}
+          gib={gib}
+          document={createdDocument}
+          onClose={() => setCancelVisible(false)}
+          onCompleted={(doc, result) => {
+            const nextStatus =
+              result.mode === "cancellation_requested" ? CANCEL_REQUESTED_STATUS : DELETED_STATUS;
+            setCreatedDocument({ ...doc, onayDurumu: nextStatus });
+          }}
         />
       ) : null}
 

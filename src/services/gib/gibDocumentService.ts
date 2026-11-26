@@ -118,4 +118,27 @@ export class GibDocumentService {
 
     return pdfUri;
   }
+
+  /**
+   * GİB'deki bir faturanın tam içeriğini (alıcı, adres, kalemler, not) getirir.
+   * Geçmiş bir faturayı kopyalayıp yeni fatura kesmek için kullanılır.
+   */
+  async getInvoiceDetails(ettn: string): Promise<Record<string, any> | null> {
+    if (!ettn) {
+      throw new Error("Belge ETTN bilgisi bulunamadı.");
+    }
+
+    const result = await this.client.dispatch(
+      "EARSIV_PORTAL_FATURA_GETIR",
+      "RG_TASLAKLAR",
+      { ettn }
+    );
+
+    const data = result?.data;
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      return null;
+    }
+
+    return data as Record<string, any>;
+  }
 }

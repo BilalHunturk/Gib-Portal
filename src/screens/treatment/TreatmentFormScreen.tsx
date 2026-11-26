@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { FormErrors, draftFromForm, validateForDraft } from "../../modules/treatment/formRules";
+import { FormErrors, draftFromForm, validateForDraft, withStartDate } from "../../modules/treatment/formRules";
 import {
   SETTING_KEYS,
   getFirmProfile,
@@ -54,7 +54,7 @@ const trToIso = (tr: string) => {
   return m ? `${m[3]}-${pad(Number(m[2]))}-${pad(Number(m[1]))}` : tr;
 };
 
-type RecentCustomer = { musteriAdi: string; uygulamaAdresi: string };
+type RecentCustomer ={ musteriAdi: string; uygulamaAdresi: string };
 
 /** Önceki formlardaki müşteri adları (en yeni önce, tekrarsız). */
 function recentCustomers(forms: TreatmentForm[], limit: number): RecentCustomer[] {
@@ -86,6 +86,7 @@ function newForm(profile: FirmProfile | null): TreatmentForm {
     uygulamaSekilleri: [],
     hedefZararli: "",
     tarih: todayIso(),
+    bitisTarihi: todayIso(),
     baslangicSaati: nowTime(),
     bitisSaati: "",
     yerTuru: "isyeri",
@@ -114,7 +115,10 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", onB
   const [recent, setRecent] = useState<RecentCustomer[]>([]);
   const [errors, setErrors] = useState<FormErrors>({});
   const [tarihText, setTarihText] = useState("");
+  const [bitisTarihiText, setBitisTarihiText] = useState("");
   const dirty = useRef(false);
+  /** Başlangıç tarihi yeniden yazılırken bitişin eski başlangıçla aynı olup olmadığını bilmek için. */
+  const lastValidStart = useRef("");
 
   // Ayarlar ekranından (ilaç, firma bilgisi, hazır listeler) dönünce tazelenir.
   useFocusEffect(
@@ -147,6 +151,8 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", onB
       const source = !existing && copyFromId ? await getForm(copyFromId) : null;
       const f = existing ?? (source ? draftFromForm(source, Crypto.randomUUID(), new Date(), copyMode) : newForm(p));
       setTarihText(isoToTr(f.tarih));
+      lastValidStart.current = f.tarih;
+      setBitisTarihiText(f.bitisTarihi ? isoToTr(f.bitisTarihi) : "");
       setForm(f);
     })().catch((err) => Alert.alert("Hata", String(err?.message ?? err)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -324,17 +330,38 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", onB
             ))}
           </View>
           <Field label="Hedef zararlı türü/adı" value={form.hedefZararli} onChangeText={(t) => update({ hedefZararli: t })} error={errors.hedefZararli} />
-          <Field
-            label="Tarih"
-            placeholder="GG.AA.YYYY"
-            value={tarihText}
-            onChangeText={(t) => {
-              setTarihText(t);
-              update({ tarih: trToIso(t) });
-            }}
-            error={errors.tarih}
-            keyboardType="numbers-and-punctuation"
-          />
+          <View style={styles.row}>
+            <Field
+              label="Başlangıç tarihi"
+              placeholder="GG.AA.YYYY"
+              value={tarihText}
+              onChangeText={(t) => {
+                setTarihText(t);
+                const tarih = trToIso(t);
+                const patch = withStartDate(form, tarih, lastValidStart.current);
+                if (/^\d{4}-\d{2}-\d{2}$/.test(tarih)) lastValidStart.current = tarih;
+                if (patch.bitisTarihi !== undefined && patch.bitisTarihi !== form.bitisTarihi) {
+                  setBitisTarihiText(isoToTr(patch.bitisTarihi));
+                }
+                update(patch);
+              }}
+              error={errors.tarih}
+              keyboardType="numbers-and-punctuation"
+              containerStyle={{ flex: 1 }}
+            />
+            <Field
+              label="Bitiş tarihi"
+              placeholder="GG.AA.YYYY"
+              value={bitisTarihiText}
+              onChangeText={(t) => {
+                setBitisTarihiText(t);
+                update({ bitisTarihi: t.trim() ? trToIso(t) : "" });
+              }}
+              error={errors.bitisTarihi}
+              keyboardType="numbers-and-punctuation"
+              containerStyle={{ flex: 1 }}
+            />
+          </View>
           <View style={styles.row}>
             <TimeField
               label="Başlangıç saati"

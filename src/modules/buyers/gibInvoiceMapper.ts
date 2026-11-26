@@ -1,0 +1,102 @@
+import type { SavedBuyer, SavedInvoiceLine, SavedInvoiceTemplate } from "./buyer.types";
+
+function str(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  return String(value).trim();
+}
+
+/**
+ * GİB ve kayıtlı faturalar sayıları noktalı ondalıkla verir (1234.5, 0.125).
+ * Formdaki alanlar Türkçe yazımla okunur; "0.125" binlik ayırıcı sanılıp 125
+ * olmasın diye ondalık nokta virgüle çevrilir.
+ */
+export function toTrDecimal(value: unknown, fallback: string): string {
+  if (value === null || value === undefined || value === "") return fallback;
+  const text = String(value).trim();
+  return /^-?\d+\.\d+$/.test(text) ? text.replace(".", ",") : text;
+}
+
+const numStr = toTrDecimal;
+
+/**
+ * Uygulama notun başına tutarın yazıyla gösterimini ("Yalnız;...") ekler.
+ * Yeni faturada tutar yeniden yazılacağı için eski satır kopyalanmaz.
+ */
+export function stripAmountText(note: string): string {
+  return note
+    .split(/\r?\n/)
+    .filter((line) => !/^yalnız\s*;/.test(line.trim().toLocaleLowerCase("tr-TR")))
+    .join("\n")
+    .trim();
+}
+
+/**
+ * GİB `EARSIV_PORTAL_FATURA_GETIR` yanıtını kayıtlı alıcı + fatura kalemi
+ * şablonuna dönüştürür. Böylece geçmiş bir fatura tek dokunuşla kopyalanıp
+ * güncellenerek yeni fatura olarak kesilebilir.
+ */
+export function mapGibInvoiceDetailToSavedBuyer(
+  detail: Record<string, any>
+): SavedBuyer {
+  const now = new Date().toISOString();
+  const vknTckn = str(detail.vknTckn).replace(/\D/g, "");
+  const aliciUnvan = str(detail.aliciUnvan);
+  const aliciAdi = str(detail.aliciAdi);
+  const aliciSoyadi = str(detail.aliciSoyadi);
+  const isCorporate = Boolean(aliciUnvan) || vknTckn.length === 10;
+
+  const displayName = isCorporate
+    ? aliciUnvan || `${aliciAdi} ${aliciSoyadi}`.trim() || vknTckn
+    : `${aliciAdi} ${aliciSoyadi}`.trim() || aliciUnvan || vknTckn;
+
+  const rawLines: any[] = Array.isArray(detail.malHizmetTable)
+    ? detail.malHizmetTable
+    : [];
+
+  const lines: SavedInvoiceLine[] = rawLines.map((row) => ({
+    malHizmet: str(row?.malHizmet),
+    miktar: numStr(row?.miktar, "1"),
+    birim: str(row?.birim) || "C62",
+    birimFiyat: numStr(row?.birimFiyat, ""),
+    kdvOrani: numStr(row?.kdvOrani, "20"),
+    vergiCesidi: str(row?.vergiCesidi),
+    iskontoArttm: row?.iskontoArttm === "Artırım" ? "Artırım" : "İskonto",
+    iskontoOrani: numStr(row?.iskontoOrani, "0"),
+    iskontoNedeni: str(row?.iskontoNedeni),
+  }));
+
+  const template: SavedInvoiceTemplate | null =
+    lines.length > 0
+      ? {
+          lines,
+          note: stripAmountText(str(detail.not)),
+          faturaTipi: str(detail.faturaTipi) || "SATIS",
+          paraBirimi: str(detail.paraBirimi) || "TRY",
+          dovzTLkur: numStr(detail.dovzTLkur, "0"),
+        }
+      : null;
+
+  return {
+    id: `gib-${vknTckn || Date.now()}`,
+    vknTckn,
+    type: isCorporate ? "corporate" : "person",
+    displayName,
+    aliciUnvan: isCorporate ? aliciUnvan || displayName : "",
+    aliciAdi: isCorporate ? "" : aliciAdi,
+    aliciSoyadi: isCorporate ? "" : aliciSoyadi,
+    vergiDairesi: str(detail.vergiDairesi),
+    adres: str(detail.bulvarcaddesokak || detail.adres),
+    mahalleSemtIlce: str(detail.mahalleSemtIlce),
+    sehir: str(detail.sehir),
+    ulke: str(detail.ulke) || "Türkiye",
+    tel: str(detail.tel),
+    eposta: str(detail.eposta),
+    websitesi: str(detail.websitesi),
+    useCount: 1,
+    lastUsedAt: now,
+    createdAt: now,
+    updatedAt: now,
+    lastInvoice: template,
+    lastInvoiceJson: template ? JSON.stringify(template) : null,
+  };
+}

@@ -3,6 +3,7 @@ import {
   isReadOnly,
   draftFromForm,
   markReplaced,
+  withStartDate,
   lockForm,
   validateForSigning,
 } from "../formRules";
@@ -87,6 +88,23 @@ describe("validateForSigning", () => {
     expect(
       validateForSigning(validForm({ baslangicSaati: "14:00", bitisSaati: "13:30" }), profile())
     ).toHaveProperty("bitisSaati");
+  });
+
+  it("validates bitiş tarihi against başlangıç tarihi and allows overnight hours across days", () => {
+    expect(
+      validateForSigning(validForm({ tarih: "2026-11-20", bitisTarihi: "2026-11-19" }), profile())
+    ).toHaveProperty("bitisTarihi");
+    expect(
+      validateForSigning(
+        validForm({
+          tarih: "2026-11-20",
+          bitisTarihi: "2026-11-21",
+          baslangicSaati: "22:00",
+          bitisSaati: "02:00",
+        }),
+        profile()
+      )
+    ).toEqual({});
   });
 
   it("requires the core Ek-1 fields", () => {
@@ -209,6 +227,35 @@ describe("markReplaced", () => {
   it("leaves drafts and already cancelled forms alone", () => {
     expect(markReplaced(validForm(), "f2", now)).toBeNull();
     expect(markReplaced(validForm({ status: "cancelled" }), "f2", now)).toBeNull();
+  });
+});
+
+describe("withStartDate", () => {
+  it("moves a same-day end date along with the start date", () => {
+    const f = validForm({ tarih: "2026-11-26", bitisTarihi: "2026-11-26" });
+    expect(withStartDate(f, "2026-11-25")).toEqual({ tarih: "2026-11-25", bitisTarihi: "2026-11-25" });
+  });
+
+  it("fills an empty end date and fixes one that falls before the start", () => {
+    expect(withStartDate(validForm({ bitisTarihi: "" }), "2026-11-25")).toEqual({ tarih: "2026-11-25", bitisTarihi: "2026-11-25" });
+    const f = validForm({ tarih: "2026-11-20", bitisTarihi: "2026-11-21" });
+    expect(withStartDate(f, "2026-11-23")).toEqual({ tarih: "2026-11-23", bitisTarihi: "2026-11-23" });
+  });
+
+  it("keeps a deliberately later end date", () => {
+    const f = validForm({ tarih: "2026-11-20", bitisTarihi: "2026-11-22" });
+    expect(withStartDate(f, "2026-11-21")).toEqual({ tarih: "2026-11-21" });
+  });
+
+  it("leaves the end date alone while the start is still being typed", () => {
+    const f = validForm({ tarih: "2026-11-20", bitisTarihi: "2026-11-20" });
+    expect(withStartDate(f, "25.11")).toEqual({ tarih: "25.11" });
+  });
+
+  it("compares with the last valid start after the field was retyped", () => {
+    // Kullanıcı 26.11.2026'yı silip 25.11.2026 yazdı: form.tarih arada yarım kaldı.
+    const f = validForm({ tarih: "25.11.202", bitisTarihi: "2026-11-26" });
+    expect(withStartDate(f, "2026-11-25", "2026-11-26")).toEqual({ tarih: "2026-11-25", bitisTarihi: "2026-11-25" });
   });
 });
 

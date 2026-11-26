@@ -1,8 +1,8 @@
-import { GibDocument, isApprovedStatus } from "../../../models/gibDocument";
+import { GibDocument, isPendingDraftStatus } from "../../../models/gibDocument";
 
-/** SMS ile onaylanabilecek belgeler: ETTN'si olan, henüz onaylanmamış taslaklar. */
+/** SMS ile onaylanabilecek belgeler: ETTN'si olan, henüz onaylanmamış ve silinmemiş/iptal edilmemiş taslaklar. */
 export function approvableDocuments(docs: GibDocument[]): GibDocument[] {
-  return docs.filter((doc) => Boolean(doc.ettn) && !isApprovedStatus(doc.onayDurumu));
+  return docs.filter((doc) => Boolean(doc.ettn) && isPendingDraftStatus(doc.onayDurumu));
 }
 
 /** Seçimi ETTN ile açıp kapatır; yeni bir Set döner. */

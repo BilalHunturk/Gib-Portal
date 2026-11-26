@@ -62,8 +62,10 @@ export type TreatmentForm = {
   digerSekilAciklama?: string;
 
   hedefZararli: string;
-  /** YYYY-MM-DD */
+  /** Başlangıç tarihi (YYYY-MM-DD) */
   tarih: string;
+  /** Bitiş tarihi (YYYY-MM-DD, isteğe bağlı; boşsa başlangıç tarihiyle aynı gün) */
+  bitisTarihi?: string;
   /** HH:mm */
   baslangicSaati: string;
   bitisSaati: string;

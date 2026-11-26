@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Alert, Image, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { formatTrDate } from "../../modules/treatment/formHtml";
+import { formatTreatmentDateRange } from "../../modules/treatment/formHtml";
 import { renderTreatmentFormPdf } from "../../modules/treatment/formPdf";
 import { SignaturePad } from "../../modules/treatment/SignaturePad";
 import { signForm } from "../../modules/treatment/signForm";
@@ -126,7 +126,7 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
           <Text style={{ fontWeight: "800", fontSize: 16 }}>{form.musteriAdi}</Text>
           <Text style={styles.muted}>{form.uygulamaAdresi}</Text>
           <Text style={styles.muted}>
-            {formatTrDate(form.tarih)} · {form.baslangicSaati}–{form.bitisSaati} · {form.hedefZararli}
+            {formatTreatmentDateRange(form.tarih, form.bitisTarihi)} · {form.baslangicSaati}–{form.bitisSaati} · {form.hedefZararli}
           </Text>
           <Text style={styles.muted}>{form.biocides.map((b) => b.ticariAd).join(", ")}</Text>
         </Section>

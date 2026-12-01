@@ -1,0 +1,172 @@
+import { getDatabase, initDatabase } from "../../storage/database";
+import { listCancelRequestEttns } from "../cancel/cancelRequestStore";
+import { initTreatmentTables } from "../treatment/treatmentDb";
+import { APP_DATA_TABLES, AppDataFile, SyncRow, mergeDeletedNumbers } from "./backupPlan";
+
+/**
+ * Drive yedeğinin telefondaki kayıtları: hangi dosya hangi sürümle yüklendi
+ * (drive_sync) ve bağlantı durumu (drive_meta). Bu tablolar yedeğe girmez.
+ */
+
+const DELETED_NUMBERS_KEY = "silinenFormNolari";
+
+export type DriveMeta = {
+  email?: string;
+  /** Son bağlanan hesap; aynı hesaba yeniden bağlanınca dosya kimlikleri korunur. */
+  previousEmail?: string;
+  connectedAt?: string;
+  lastSuccessAt?: string;
+  lastError?: string;
+  lastErrorAt?: string;
+};
+
+let ready: Promise<void> | null = null;
+
+export function ensureBackupTables(): Promise<void> {
+  if (!ready) {
+    ready = (async () => {
+      await initDatabase();
+      await initTreatmentTables();
+      await listCancelRequestEttns(); // cancel_requests tablosunu oluşturur
+      const db = getDatabase();
+      await db.runAsync(
+        `CREATE TABLE IF NOT EXISTS drive_sync (key TEXT PRIMARY KEY NOT NULL, fileId TEXT NOT NULL, version TEXT NOT NULL, syncedAt TEXT NOT NULL)`
+      );
+      await db.runAsync(`CREATE TABLE IF NOT EXISTS drive_meta (id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL)`);
+    })().catch((err) => {
+      ready = null;
+      throw err;
+    });
+  }
+  return ready;
+}
+
+export async function loadSyncRows(): Promise<Map<string, SyncRow>> {
+  await ensureBackupTables();
+  const rows = (await getDatabase().getAllAsync(`SELECT key, fileId, version, syncedAt FROM drive_sync`)) as SyncRow[];
+  return new Map(rows.map((r) => [r.key, r]));
+}
+
+export async function saveSyncRow(row: SyncRow): Promise<void> {
+  await ensureBackupTables();
+  await getDatabase().runAsync(
+    `INSERT OR REPLACE INTO drive_sync (key, fileId, version, syncedAt) VALUES (?, ?, ?, ?)`,
+    row.key,
+    row.fileId,
+    row.version,
+    row.syncedAt
+  );
+}
+
+export async function deleteSyncRow(key: string): Promise<void> {
+  await ensureBackupTables();
+  await getDatabase().runAsync(`DELETE FROM drive_sync WHERE key = ?`, key);
+}
+
+export async function clearSyncRows(): Promise<void> {
+  await ensureBackupTables();
+  await getDatabase().runAsync(`DELETE FROM drive_sync`);
+}
+
+export async function getDriveMeta(): Promise<DriveMeta> {
+  await ensureBackupTables();
+  const row = (await getDatabase().getFirstAsync(`SELECT json FROM drive_meta WHERE id = ?`, "main")) as
+    | { json?: string }
+    | null;
+  try {
+    const parsed = row?.json ? JSON.parse(row.json) : null;
+    return parsed && typeof parsed === "object" ? (parsed as DriveMeta) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Okuma-değiştirme-yazma adımları üst üste binmesin (birinin yazdığını öbürü ezmesin). */
+let metaQueue: Promise<unknown> = Promise.resolve();
+
+export function updateDriveMeta(patch: Partial<DriveMeta> | null): Promise<DriveMeta> {
+  const job = async (): Promise<DriveMeta> => {
+    await ensureBackupTables();
+    // Not: `{ ...(await x), ...patch }` biçimi Hermes'te 0 üretti; adımlar ayrı yazılır.
+    const current = await getDriveMeta();
+    const next: DriveMeta = patch === null ? {} : Object.assign({}, current, patch);
+    await getDatabase().runAsync(
+      `INSERT OR REPLACE INTO drive_meta (id, json) VALUES (?, ?)`,
+      "main",
+      JSON.stringify(next)
+    );
+    return next;
+  };
+  const result = metaQueue.then(job, job);
+  metaQueue = result.catch(() => undefined);
+  return result;
+}
+
+// ---- Uygulama verisi (firma, ilaçlar, ayarlar, alıcılar, iptal talepleri) ----
+
+async function tableColumns(table: string): Promise<string[]> {
+  const cols = (await getDatabase().getAllAsync(`PRAGMA table_info(${table})`)) as Array<{ name?: string }>;
+  return cols.map((c) => c.name).filter((n): n is string => Boolean(n));
+}
+
+export async function dumpAppData(): Promise<AppDataFile["tables"]> {
+  await ensureBackupTables();
+  const tables: AppDataFile["tables"] = {};
+  for (const table of APP_DATA_TABLES) {
+    if ((await tableColumns(table)).length === 0) continue;
+    // Sıra sabit olsun ki içerik değişmedikçe aynı metin (aynı özet) çıksın.
+    tables[table] = (await getDatabase().getAllAsync(`SELECT * FROM ${table} ORDER BY 1`)) as Record<string, unknown>[];
+  }
+  return tables;
+}
+
+/**
+ * Yedekteki satırları ekler; telefonda zaten olan kayıtlar değişmez.
+ * Silinen form numaraları ise iki taraftan birleştirilir.
+ */
+export async function restoreAppData(data: AppDataFile): Promise<void> {
+  await ensureBackupTables();
+  const db = getDatabase();
+  for (const table of APP_DATA_TABLES) {
+    const rows = data.tables[table];
+    if (!Array.isArray(rows) || rows.length === 0) continue;
+    const known = new Set(await tableColumns(table));
+    for (const row of rows) {
+      if (table === "app_settings" && row.key === DELETED_NUMBERS_KEY) continue;
+      const cols = Object.keys(row).filter((c) => known.has(c));
+      if (cols.length === 0) continue;
+      await db.runAsync(
+        `INSERT OR IGNORE INTO ${table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`,
+        ...cols.map((c) => (row[c] === undefined ? null : row[c]))
+      );
+    }
+  }
+
+  const incoming = data.tables.app_settings?.find((r) => r.key === DELETED_NUMBERS_KEY);
+  if (incoming && typeof incoming.json === "string") {
+    try {
+      const local = await readDeletedNumbers();
+      const merged = mergeDeletedNumbers(local, JSON.parse(incoming.json)?.v);
+      await db.runAsync(
+        `INSERT OR REPLACE INTO app_settings (key, json) VALUES (?, ?)`,
+        DELETED_NUMBERS_KEY,
+        JSON.stringify({ v: merged })
+      );
+    } catch (err) {
+      console.warn("silinen form numaraları birleştirilemedi", err);
+    }
+  }
+}
+
+export async function readDeletedNumbers(): Promise<string[]> {
+  await ensureBackupTables();
+  const row = (await getDatabase().getFirstAsync(`SELECT json FROM app_settings WHERE key = ?`, DELETED_NUMBERS_KEY)) as
+    | { json?: string }
+    | null;
+  try {
+    const v = row?.json ? JSON.parse(row.json)?.v : [];
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}

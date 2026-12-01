@@ -11,6 +11,7 @@ import { FirmProfileScreen } from "../screens/treatment/FirmProfileScreen";
 import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
 import { TreatmentSignScreen } from "../screens/treatment/TreatmentSignScreen";
 import { TreatmentArchiveScreen } from "../screens/treatment/TreatmentArchiveScreen";
+import { DriveBackupScreen } from "../screens/treatment/DriveBackupScreen";
 import { searchBuyers } from "../modules/buyers/buyerRepository";
 import type { SavedBuyer } from "../modules/buyers/buyer.types";
 import { linkInvoice } from "../modules/treatment/formRules";
@@ -26,6 +27,7 @@ export type RootStackParamList = {
   TreatmentForm: { formId?: string; copyFromId?: string; copyMode?: "copy" | "correction" } | undefined;
   TreatmentSign: { formId: string };
   TreatmentArchive: undefined;
+  DriveBackup: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -165,9 +167,13 @@ export function AppNavigator({
                       }
                     }}
                     onOpenProfile={() => navigation.navigate("FirmProfile")}
+                    onOpenBackup={() => navigation.navigate("DriveBackup")}
                     onCopy={(formId, mode) => navigation.navigate("TreatmentForm", { copyFromId: formId, copyMode: mode })}
                   />
                 )}
+              </Stack.Screen>
+              <Stack.Screen name="DriveBackup">
+                {({ navigation }) => <DriveBackupScreen onBack={() => navigation.goBack()} />}
               </Stack.Screen>
               <Stack.Screen name="FirmProfile">
                 {({ navigation }) => <FirmProfileScreen onBack={() => navigation.goBack()} />}

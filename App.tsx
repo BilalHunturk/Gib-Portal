@@ -1,10 +1,11 @@
 import React, { useMemo, useState, useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
-import { View, ActivityIndicator, Text, Alert } from "react-native";
+import { View, ActivityIndicator, Text, Alert, AppState } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
 import { AppNavigator } from "./src/navigation/AppNavigator";
 import { GibService } from "./src/services/gib";
+import { initDriveBackup, requestBackup } from "./src/modules/backup/driveBackup";
 
 const REMEMBER_KEY = "gib_remember_me";
 const USERNAME_KEY = "gib_username";
@@ -19,6 +20,17 @@ export default function App() {
 
   useEffect(() => {
     autoLoginWithSavedCredentials();
+  }, []);
+
+  // Drive yedeği: açılışta ve uygulama öne her geldiğinde bekleyen formlar yüklenir.
+  useEffect(() => {
+    initDriveBackup()
+      .then(() => requestBackup())
+      .catch((err) => console.warn("Drive yedeği başlatılamadı", err));
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") requestBackup();
+    });
+    return () => sub.remove();
   }, []);
 
   useEffect(() => {

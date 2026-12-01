@@ -1,8 +1,10 @@
 import { useFocusEffect } from "@react-navigation/native";
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import type { FormBackupState } from "../../modules/backup/backupPlan";
+import { backupStates, initDriveBackup, requestBackup, subscribeBackupStatus } from "../../modules/backup/driveBackup";
 import { formatTreatmentDateRange } from "../../modules/treatment/formHtml";
 import { deleteFormPdf, ensureFormPdf } from "../../modules/treatment/formPdf";
 import { matchesFormQuery, sortForms } from "../../modules/treatment/formSearch";
@@ -19,6 +21,7 @@ type Props = {
   onOpenSigned: (formId: string) => void;
   onCutInvoice: (formId: string) => void;
   onOpenProfile: () => void;
+  onOpenBackup: () => void;
   /** Formun bilgileriyle yeni taslak: "copy" yeni tarihli iş, "correction" düzeltme. */
   onCopy: (formId: string, mode: "copy" | "correction") => void;
 };
@@ -29,23 +32,40 @@ function statusBadge(form: TreatmentForm) {
   return <Badge label={form.invoiceEttn ? "İmzalı · Faturalı" : "İmzalı"} tone="success" />;
 }
 
-export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenSigned, onCutInvoice, onOpenProfile, onCopy }: Props) {
+export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenSigned, onCutInvoice, onOpenProfile, onOpenBackup, onCopy }: Props) {
   const insets = useSafeAreaInsets();
   const [forms, setForms] = useState<TreatmentForm[]>([]);
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [backup, setBackup] = useState<Map<string, FormBackupState>>(() => new Map());
 
   const load = useCallback(async () => {
     await initTreatmentTables();
-    setForms(await listForms());
+    const list = await listForms();
+    setForms(list);
+    await initDriveBackup().catch(() => undefined);
+    setBackup(await backupStates(list).catch(() => new Map()));
   }, []);
 
   // Başka ekrandan dönünce (imza, fatura) liste tazelensin.
   useFocusEffect(
     useCallback(() => {
       load().catch((err) => Alert.alert("Hata", String(err?.message ?? err)));
+      // Bekleyen formlar (imza sonrası internet yoksa) burada da yüklenir.
+      requestBackup();
     }, [load])
   );
+
+  // Arka plandaki yükleme bitince rozetler tazelensin.
+  useEffect(() => {
+    let wasRunning = false;
+    return subscribeBackupStatus((s) => {
+      if (wasRunning && !s.running) {
+        backupStates(forms).then(setBackup).catch(() => undefined);
+      }
+      wasRunning = s.running;
+    });
+  }, [forms]);
 
   const visible = useMemo(() => sortForms(forms.filter((f) => matchesFormQuery(f, query))), [forms, query]);
 
@@ -128,6 +148,11 @@ export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenS
           {item.musteriAdi || "Müşteri seçilmedi"}
         </Text>
         {item.uygulamaAdresi ? <Text style={styles.muted} numberOfLines={1}>{item.uygulamaAdresi}</Text> : null}
+        {backup.get(item.id) === "done" ? (
+          <Text style={{ color: colors.success, fontSize: 12, fontWeight: "700" }}>✓ Drive'da yedekli</Text>
+        ) : backup.get(item.id) === "pending" ? (
+          <Text style={{ color: colors.warning, fontSize: 12, fontWeight: "700" }}>Drive'a yüklenmeyi bekliyor</Text>
+        ) : null}
         {item.status === "cancelled" && item.replacedById ? (
           <Text style={styles.muted}>Yerine yeni form yazıldı.</Text>
         ) : null}
@@ -174,9 +199,14 @@ export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenS
         subtitle={`${forms.length} form`}
         onBack={onBack}
         right={
-          <Pressable onPress={onOpenProfile} hitSlop={12}>
-            <Text style={{ color: colors.primary, fontWeight: "700" }}>Firma ayarları</Text>
-          </Pressable>
+          <View style={{ alignItems: "flex-end", gap: spacing.xs }}>
+            <Pressable onPress={onOpenProfile} hitSlop={8}>
+              <Text style={{ color: colors.primary, fontWeight: "700" }}>Firma ayarları</Text>
+            </Pressable>
+            <Pressable onPress={onOpenBackup} hitSlop={8}>
+              <Text style={{ color: colors.primary, fontWeight: "700" }}>Drive yedeği</Text>
+            </Pressable>
+          </View>
         }
       />
 

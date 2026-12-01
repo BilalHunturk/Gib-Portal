@@ -6,6 +6,7 @@ import { formatTreatmentDateRange } from "../../modules/treatment/formHtml";
 import { renderTreatmentFormPdf } from "../../modules/treatment/formPdf";
 import { SignaturePad } from "../../modules/treatment/SignaturePad";
 import { signForm } from "../../modules/treatment/signForm";
+import { requestBackup } from "../../modules/backup/driveBackup";
 import { isReadOnly } from "../../modules/treatment/formRules";
 import {
   allFormNumbers,
@@ -70,11 +71,13 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
         now: () => new Date(),
       });
       setForm(signed);
+      requestBackup();
     } catch (err: any) {
       // İmza kaydedildiyse PDF arşivden yeniden üretilebilir.
       const current = await getForm(formId).catch(() => null);
       if (current && current.status === "signed") {
         setForm(current);
+        requestBackup();
         Alert.alert("PDF üretilemedi", "Form imzalı olarak kaydedildi. PDF'i arşivden tekrar oluşturabilirsiniz.");
       } else {
         setError(err?.message ?? String(err));

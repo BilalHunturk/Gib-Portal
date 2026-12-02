@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useMemo, useState, useEffect, useRef } from "react";
 import { StatusBar } from "expo-status-bar";
 import { View, ActivityIndicator, Text, Alert, AppState } from "react-native";
 import * as SecureStore from "expo-secure-store";
@@ -6,6 +6,13 @@ import * as SecureStore from "expo-secure-store";
 import { AppNavigator } from "./src/navigation/AppNavigator";
 import { GibService } from "./src/services/gib";
 import { initDriveBackup, requestBackup } from "./src/modules/backup/driveBackup";
+import { GuardResult, runKillSwitchCheck } from "./src/modules/killswitch/killSwitch";
+import { DisabledScreen } from "./src/screens/DisabledScreen";
+
+/** Uygulama açıkken uzaktan imha bayrağı bu aralıkla yeniden okunur. */
+const KILL_CHECK_INTERVAL_MS = 10 * 60 * 1000;
+/** Uygulama öne her gelişte değil, en fazla bu sıklıkta okunur. */
+const KILL_CHECK_MIN_GAP_MS = 20 * 1000;
 
 const REMEMBER_KEY = "gib_remember_me";
 const USERNAME_KEY = "gib_username";
@@ -18,19 +25,61 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [autoLoginFailed, setAutoLoginFailed] = useState(false);
 
-  useEffect(() => {
-    autoLoginWithSavedCredentials();
-  }, []);
+  const [locked, setLocked] = useState(false);
+  const lockedRef = useRef(false);
+  const lastCheckRef = useRef(0);
 
-  // Drive yedeği: açılışta ve uygulama öne her geldiğinde bekleyen formlar yüklenir.
+  // Uzaktan imha kararı; kilit değişirse ekranı ona göre çevirir.
+  function applyGuard(result: GuardResult) {
+    if (result === "locked" && !lockedRef.current) {
+      lockedRef.current = true;
+      setLocked(true);
+      setLoggedIn(false);
+      setLoading(false);
+    } else if (result === "ok" && lockedRef.current) {
+      // Bayrak kapandı: veriler silindiği için yeniden giriş istenir.
+      lockedRef.current = false;
+      setLocked(false);
+      setLoading(true);
+      autoLoginWithSavedCredentials();
+    }
+  }
+
+  async function checkKillSwitch(): Promise<GuardResult> {
+    lastCheckRef.current = Date.now();
+    const result = await runKillSwitchCheck();
+    applyGuard(result);
+    return result;
+  }
+
+  // Açılış: önce imha bayrağı, sonra (kilitli değilse) otomatik giriş ve Drive yedeği.
   useEffect(() => {
-    initDriveBackup()
-      .then(() => requestBackup())
-      .catch((err) => console.warn("Drive yedeği başlatılamadı", err));
+    (async () => {
+      const result = await checkKillSwitch();
+      if (result === "locked") return;
+      autoLoginWithSavedCredentials();
+      initDriveBackup()
+        .then(() => requestBackup())
+        .catch((err) => console.warn("Drive yedeği başlatılamadı", err));
+    })();
+
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") requestBackup();
+      if (state !== "active") return;
+      if (Date.now() - lastCheckRef.current < KILL_CHECK_MIN_GAP_MS) {
+        if (!lockedRef.current) requestBackup();
+        return;
+      }
+      checkKillSwitch().then((result) => {
+        if (result === "ok") requestBackup();
+      });
     });
-    return () => sub.remove();
+    const timer = setInterval(() => {
+      checkKillSwitch().catch(() => undefined);
+    }, KILL_CHECK_INTERVAL_MS);
+    return () => {
+      sub.remove();
+      clearInterval(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -80,6 +129,15 @@ export default function App() {
   function handleLogout() {
     setLoggedIn(false);
     setAutoLoginFailed(false);
+  }
+
+  if (locked) {
+    return (
+      <>
+        <StatusBar style="dark" />
+        <DisabledScreen />
+      </>
+    );
   }
 
   if (loading) {

@@ -46,3 +46,6 @@ adblog.txt
 
 # test coverage
 coverage/
+
+# gizli imha kodu
+docs/*.local.txt

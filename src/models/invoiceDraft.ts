@@ -1,4 +1,5 @@
 import { amountToTurkishLiraText } from "../utils/amountText";
+import { BankInfo, bankInfoLines } from "./bankInfo";
 export type InvoiceDraftLineInput = {
   malHizmet: string;
   miktar: number;
@@ -27,6 +28,8 @@ export type InvoiceDraftInput = {
   tarih: string;
   saat: string;
   not?: string;
+  /** Notta tutar yazısının hemen altına eklenen banka bilgileri. */
+  bankInfo?: BankInfo;
 
   binaAdi?: string;
   binaNo?: string;
@@ -153,9 +156,10 @@ export function buildInvoicePayload(input: InvoiceDraftInput) {
   const amountText = amountToTurkishLiraText(odenecekTutar);
   const userNote = input.not?.trim();
 
-  const finalNote = userNote
-    ? `${amountText}\n${userNote}`
-    : amountText;
+  // Sıra: tutar yazısı, banka bilgileri (IBAN, hesap sahibi, banka), kullanıcı notu.
+  const finalNote = [amountText, ...bankInfoLines(input.bankInfo), userNote]
+    .filter(Boolean)
+    .join("\n");
   return {
     // GİB yeni taslakta dolu faturaUuid'yi reddediyor; ETTN'yi kendisi atar.
     faturaUuid: "",

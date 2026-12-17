@@ -1,7 +1,7 @@
-import React, { useEffect } from "react";
+import React from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -12,6 +12,9 @@ import {
 } from "react-native";
 
 import * as Clipboard from "expo-clipboard";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { useKeyboardInset } from "../../ui";
 
 import { GibDocument } from "../../models/gibDocument";
 import { GibService } from "../../services/gib";
@@ -64,15 +67,44 @@ export function SmsApprovalModal({
   onClose,
   onApproved,
 }: Props) {
-  const approval = useSmsApproval({ gib, documents, onApproved });
+  function close() {
+    Keyboard.dismiss();
+    onClose();
+  }
 
-  useEffect(() => {
-    if (visible) {
-      approval.reset();
-    }
-    // Sadece modal her açıldığında sıfırlansın.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={close}
+    >
+      {/* İçerik yalnızca açıkken mount edilir: her açılış durumu
+          approvalSession'dan temiz okur, eski adım bir kare bile görünmez. */}
+      {visible ? (
+        <SmsApprovalSheet
+          gib={gib}
+          documents={documents}
+          onClose={close}
+          onApproved={onApproved}
+        />
+      ) : null}
+    </Modal>
+  );
+}
+
+function SmsApprovalSheet({
+  gib,
+  documents,
+  onClose,
+  onApproved,
+}: Omit<Props, "visible">) {
+  const approval = useSmsApproval({ gib, documents, onApproved });
+  const insets = useSafeAreaInsets();
+  // Klavye açıkken kart onun üstünde, kapalıyken nav bar'ın üstünde durur.
+  const keyboardInset = useKeyboardInset();
 
   async function pasteCode() {
     try {
@@ -86,26 +118,22 @@ export function SmsApprovalModal({
     }
   }
 
-  function handleClose() {
-    if (approval.busy) {
-      return;
-    }
-    onClose();
-  }
-
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      <KeyboardAvoidingView
-        style={styles.overlay}
-        // Android'de Modal penceresi klavyeyle küçülmüyor; "height" olmadan
-        // alttaki kart (ve kod kutusu) klavyenin arkasında kalıyor.
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+    <View style={styles.overlay}>
+      {/* Karartılmış alana dokunmak da kapatır. */}
+      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
+      <View
+        style={[
+          styles.card,
+          { paddingBottom: styles.card.paddingBottom + (keyboardInset || insets.bottom) },
+        ]}
       >
-        <View style={styles.card}>
           <View style={styles.header}>
             <Text style={styles.title}>SMS ile Onayla</Text>
-            <Pressable onPress={handleClose} disabled={approval.busy} hitSlop={12}>
-              <Text style={[styles.close, approval.busy && styles.disabled]}>Kapat</Text>
+            {/* Kapat her zaman çalışır: süren istek arka planda tamamlanır ve
+                modal yeniden açılınca kaldığı yerden devam edilir. */}
+            <Pressable onPress={onClose} hitSlop={12}>
+              <Text style={styles.close}>Kapat</Text>
             </Pressable>
           </View>
 
@@ -243,9 +271,8 @@ export function SmsApprovalModal({
               <Text style={styles.primaryText}>Tamam</Text>
             </Pressable>
           ) : null}
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </View>
+    </View>
   );
 }
 
@@ -260,7 +287,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
-    paddingBottom: 32,
+    paddingBottom: 24,
     gap: 14,
   },
   header: {

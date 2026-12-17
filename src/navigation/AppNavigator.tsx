@@ -6,6 +6,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { LoginScreen } from "../screens/LoginScreen";
 import { InvoiceListScreen } from "../screens/InvoiceListScreen";
 import { InvoiceDraftScreen } from "../screens/InvoiceDraftScreen";
+import { BankInfoScreen } from "../screens/BankInfoScreen";
 import { GibService } from "../services/gib";
 import { FirmProfileScreen } from "../screens/treatment/FirmProfileScreen";
 import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
@@ -28,6 +29,7 @@ export type RootStackParamList = {
   TreatmentSign: { formId: string };
   TreatmentArchive: undefined;
   DriveBackup: undefined;
+  BankInfo: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -142,6 +144,7 @@ export function AppNavigator({
                   <InvoiceDraftScreen
                     gib={gib}
                     onBack={() => navigation.goBack()}
+                    onEditBankInfo={() => navigation.navigate("BankInfo")}
                     prefill={route.params?.prefill}
                     repeatBuyer={route.params?.repeatBuyer}
                     onDraftCreated={(doc, birimFiyat) => {
@@ -171,6 +174,9 @@ export function AppNavigator({
                     onCopy={(formId, mode) => navigation.navigate("TreatmentForm", { copyFromId: formId, copyMode: mode })}
                   />
                 )}
+              </Stack.Screen>
+              <Stack.Screen name="BankInfo">
+                {({ navigation }) => <BankInfoScreen onBack={() => navigation.goBack()} />}
               </Stack.Screen>
               <Stack.Screen name="DriveBackup">
                 {({ navigation }) => <DriveBackupScreen onBack={() => navigation.goBack()} />}

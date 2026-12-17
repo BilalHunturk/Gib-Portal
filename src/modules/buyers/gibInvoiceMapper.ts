@@ -1,3 +1,4 @@
+import { isBankInfoLine } from "../../models/bankInfo";
 import type { SavedBuyer, SavedInvoiceLine, SavedInvoiceTemplate } from "./buyer.types";
 
 function str(value: unknown): string {
@@ -19,13 +20,15 @@ export function toTrDecimal(value: unknown, fallback: string): string {
 const numStr = toTrDecimal;
 
 /**
- * Uygulama notun başına tutarın yazıyla gösterimini ("Yalnız;...") ekler.
- * Yeni faturada tutar yeniden yazılacağı için eski satır kopyalanmaz.
+ * Uygulamanın nota kendisi eklediği satırları ayıklar: tutarın yazıyla
+ * gösterimi ("Yalnız;...") ve banka bilgileri (IBAN / Hesap Sahibi / Banka).
+ * Yeni faturada bunlar güncel haliyle yeniden yazılacağı için kopyalanmaz.
  */
-export function stripAmountText(note: string): string {
+export function stripAutoNoteLines(note: string): string {
   return note
     .split(/\r?\n/)
     .filter((line) => !/^yalnız\s*;/.test(line.trim().toLocaleLowerCase("tr-TR")))
+    .filter((line) => !isBankInfoLine(line))
     .join("\n")
     .trim();
 }
@@ -69,7 +72,7 @@ export function mapGibInvoiceDetailToSavedBuyer(
     lines.length > 0
       ? {
           lines,
-          note: stripAmountText(str(detail.not)),
+          note: stripAutoNoteLines(str(detail.not)),
           faturaTipi: str(detail.faturaTipi) || "SATIS",
           paraBirimi: str(detail.paraBirimi) || "TRY",
           dovzTLkur: numStr(detail.dovzTLkur, "0"),

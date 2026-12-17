@@ -128,6 +128,26 @@ describe("buildInvoicePayload", () => {
     expect(payload.not).toBe("Yalnız;ikiyüzkırktürklirası\nÖdeme 30 gün vadeli");
   });
 
+  it("banka bilgilerini tutar yazısının altına, kullanıcı notunun üstüne ekler", () => {
+    const payload = buildInvoicePayload({
+      ...makeInput([baseLine]),
+      not: "Ödeme 30 gün vadeli",
+      bankInfo: {
+        iban: "TR330006100519786457841326",
+        hesapSahibi: "Murat YAPICI",
+        banka: "Ziraat Bankası",
+      },
+    });
+
+    expect(payload.not).toBe(
+      "Yalnız;ikiyüzkırktürklirası\n" +
+        "IBAN: TR33 0006 1005 1978 6457 8413 26\n" +
+        "Hesap Sahibi: Murat YAPICI\n" +
+        "Banka: Ziraat Bankası\n" +
+        "Ödeme 30 gün vadeli"
+    );
+  });
+
   it("alıcı ve varsayılan alanları eşler", () => {
     const payload = buildInvoicePayload(makeInput([baseLine]));
 

@@ -1,9 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-} from "react-native";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useFocusEffect } from "@react-navigation/native";
 
 import {
   GibDocument,
@@ -13,6 +11,8 @@ import {
   isCancelRequestedStatus,
   isCancelledOrDeletedStatus,
 } from "../models/gibDocument";
+import { BankInfo, EMPTY_BANK_INFO } from "../models/bankInfo";
+import { loadBankInfo } from "../modules/bankInfo/bankInfoStore";
 import type { InvoicePrefill } from "../modules/treatment/invoicePrefill";
 import type { SavedBuyer } from "../modules/buyers/buyer.types";
 import { SmsApprovalModal } from "../modules/approval/SmsApprovalModal";
@@ -36,6 +36,7 @@ import { useCreatedDraftPdf } from "./invoice-draft/hooks/useCreatedDraftPdf";
 import { useInvoiceDraftCreation } from "./invoice-draft/hooks/useInvoiceDraftCreation";
 import { useInvoiceDraftForm } from "./invoice-draft/hooks/useInvoiceDraftForm";
 import { styles } from "./invoice-draft/styles";
+import { useKeyboardInset } from "../ui";
 
 type Props = {
   gib: GibService;
@@ -46,10 +47,36 @@ type Props = {
   repeatBuyer?: SavedBuyer;
   /** Taslak GİB'de oluşunca bir kez çağrılır (ilk kalemin birim fiyatıyla). */
   onDraftCreated?: (doc: GibDocument, birimFiyat: string) => void;
+  /** Nota eklenen banka bilgilerini düzenleme ekranını açar. */
+  onEditBankInfo: () => void;
 };
 
-export function InvoiceDraftScreen({ gib, onBack, prefill, repeatBuyer, onDraftCreated }: Props) {
+export function InvoiceDraftScreen({
+  gib,
+  onBack,
+  prefill,
+  repeatBuyer,
+  onDraftCreated,
+  onEditBankInfo,
+}: Props) {
   const form = useInvoiceDraftForm();
+  const insets = useSafeAreaInsets();
+  const keyboardInset = useKeyboardInset();
+  const keyboardOpen = keyboardInset > 0;
+
+  // Banka bilgileri ekranından dönülünce güncel hali okunur.
+  const [bankInfo, setBankInfo] = useState<BankInfo>(EMPTY_BANK_INFO);
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      loadBankInfo()
+        .then((info) => active && setBankInfo(info))
+        .catch((err) => console.warn("banka bilgileri okunamadı", err));
+      return () => {
+        active = false;
+      };
+    }, [])
+  );
   const prefillApplied = useRef(false);
 
   useEffect(() => {
@@ -78,7 +105,7 @@ export function InvoiceDraftScreen({ gib, onBack, prefill, repeatBuyer, onDraftC
   } = useInvoiceDraftCreation({
     gib,
     validateForm: form.validateForm,
-    buildInput: form.buildCurrentInvoiceInput,
+    buildInput: () => ({ ...form.buildCurrentInvoiceInput(), bankInfo }),
     totals: form.totals,
   });
 
@@ -118,12 +145,24 @@ export function InvoiceDraftScreen({ gib, onBack, prefill, repeatBuyer, onDraftC
   }
 
   return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <View
+      // Üst boşluk kaydırılan içeriğe değil kapsayıcıya verilir: içerik
+      // kaydırılınca saat/şarj çubuğunun altına girmez (diğer ekranlarla aynı).
+      // Klavye açıkken alttan onun yüksekliği kadar boşluk bırakılır; ScrollView
+      // küçülünce odaklı alanı (ör. Not) kendiliğinden görünür hale kaydırır.
+      style={[styles.flex, { paddingTop: insets.top, paddingBottom: keyboardInset }]}
     >
       <ScrollView
-        contentContainerStyle={styles.container}
+        // Alt bar inset kadar yükseldiği için son kart onun arkasında kalmasın.
+        contentContainerStyle={[
+          styles.container,
+          // Klavye açıkken alt bar gizli; o boşluğa gerek yok.
+          {
+            paddingBottom: keyboardOpen
+              ? 24
+              : styles.container.paddingBottom + insets.bottom,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="none"
       >
@@ -137,7 +176,7 @@ export function InvoiceDraftScreen({ gib, onBack, prefill, repeatBuyer, onDraftC
         <AddressCard form={form} />
         <LineItemsCard form={form} loading={loading} />
         <TotalsCard totals={form.totals} />
-        <NoteCard form={form} />
+        <NoteCard form={form} bankInfo={bankInfo} onEditBankInfo={onEditBankInfo} />
         <AdvancedFieldsCard form={form} />
         {__DEV__ ? <TechnicalDetails resultText={resultText} /> : null}
         <DraftSuccessCard
@@ -190,16 +229,20 @@ export function InvoiceDraftScreen({ gib, onBack, prefill, repeatBuyer, onDraftC
         />
       ) : null}
 
-      <DraftBottomBar
-        totals={form.totals}
-        isDraftReady={isDraftReady}
-        loading={loading}
-        isPdfBusy={isPdfBusy}
-        activePdfAction={activePdfAction}
-        onCreateDraft={createDraft}
-        onOpenPdf={openCreatedPdf}
-        onSharePdf={shareCreatedPdf}
-      />
-    </KeyboardAvoidingView>
+      {/* Klavye açıkken alt bar klavyenin üstüne çıkıp yazılan alanı
+          kapatmasın diye gizlenir. */}
+      {keyboardOpen ? null : (
+        <DraftBottomBar
+          totals={form.totals}
+          isDraftReady={isDraftReady}
+          loading={loading}
+          isPdfBusy={isPdfBusy}
+          activePdfAction={activePdfAction}
+          onCreateDraft={createDraft}
+          onOpenPdf={openCreatedPdf}
+          onSharePdf={shareCreatedPdf}
+        />
+      )}
+    </View>
   );
 }

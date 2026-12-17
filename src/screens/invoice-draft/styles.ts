@@ -73,7 +73,7 @@ export const styles = StyleSheet.create({
     backgroundColor: "#f4f6f8",
   },
   container: {
-    paddingTop: 50,
+    paddingTop: 16,
     paddingHorizontal: 16,
     paddingBottom: 130,
     backgroundColor: "#f4f6f8",
@@ -371,6 +371,36 @@ export const styles = StyleSheet.create({
     color: "#8a6400",
     fontWeight: "800",
     fontSize: 12,
+  },
+
+  bankBox: {
+    marginTop: 12,
+    backgroundColor: "#f4f6f8",
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+  },
+
+  bankBoxHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 2,
+  },
+
+  bankBoxTitle: {
+    fontWeight: "800",
+    color: "#222",
+  },
+
+  bankBoxAction: {
+    color: "#1f6feb",
+    fontWeight: "800",
+  },
+
+  bankBoxLine: {
+    color: "#222",
+    fontWeight: "600",
   },
 
   bottomBar: {

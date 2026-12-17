@@ -1,5 +1,6 @@
 import React from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { formatMoney } from "../domain/invoiceDraftCalculations";
 import { styles } from "../styles";
@@ -26,8 +27,18 @@ export function DraftBottomBar({
   onOpenPdf,
   onSharePdf,
 }: Props) {
+  // Android edge-to-edge: uygulama nav bar'ın arkasına da çiziliyor; butonlar
+  // sistem çubuğunun üstünde kalsın diye alt boşluğa inset eklenir.
+  const insets = useSafeAreaInsets();
+
   return (
-    <View style={[styles.bottomBar, isDraftReady && styles.bottomBarReady]}>
+    <View
+      style={[
+        styles.bottomBar,
+        isDraftReady && styles.bottomBarReady,
+        { paddingBottom: styles.bottomBar.paddingBottom + insets.bottom },
+      ]}
+    >
       {isDraftReady ? (
         <>
           <View style={styles.bottomReadyInfo}>

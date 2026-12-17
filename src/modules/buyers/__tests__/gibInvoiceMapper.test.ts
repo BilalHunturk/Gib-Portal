@@ -63,6 +63,18 @@ describe("mapGibInvoiceDetailToSavedBuyer", () => {
     expect(onlyAmount.lastInvoice?.note).toBe("");
   });
 
+  it("Tekrar Kes'te uygulamanın eklediği banka satırlarını da ayıklar", () => {
+    const buyer = mapGibInvoiceDetailToSavedBuyer({
+      vknTckn: "1111111111",
+      aliciUnvan: "X",
+      not:
+        "Yalnız;yüztürklirası\nIBAN: TR33 0006 1005 1978 6457 8413 26\n" +
+        "Hesap Sahibi: Murat YAPICI\nBanka: Ziraat Bankası\nKasım ayı ilaçlaması",
+      malHizmetTable: [{ malHizmet: "A", birimFiyat: 100 }],
+    });
+    expect(buyer.lastInvoice?.note).toBe("Kasım ayı ilaçlaması");
+  });
+
   it("şahıs GİB fatura detayını doğru eşler", () => {
     const buyer = mapGibInvoiceDetailToSavedBuyer({
       vknTckn: "12345678901",

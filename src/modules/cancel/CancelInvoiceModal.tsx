@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +14,8 @@ import {
 import { GibDocument, isApprovedStatus } from "../../models/gibDocument";
 import { CancelActionResult, GibService } from "../../services/gib";
 import { formatTrMoney } from "../../utils/money";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useKeyboardInset } from "../../ui";
 import { getCancelRequest, recordCancelRequest } from "./cancelRequestStore";
 
 type Props = {
@@ -59,6 +60,9 @@ export function CancelInvoiceModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [doneResult, setDoneResult] = useState<CancelActionResult | null>(null);
+  const insets = useSafeAreaInsets();
+  // SMS onay modalıyla aynı: edge-to-edge'de kart nav bar'ın / klavyenin üstünde durur.
+  const keyboardInset = useKeyboardInset();
 
   useEffect(() => {
     if (visible) {
@@ -71,6 +75,7 @@ export function CancelInvoiceModal({
 
   function handleClose() {
     if (busy) return;
+    Keyboard.dismiss();
     onClose();
   }
 
@@ -136,12 +141,21 @@ export function CancelInvoiceModal({
   const submitLabel = isApproved ? "İptal Talebi Gönder" : "Taslağı Kalıcı Olarak Sil";
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      <KeyboardAvoidingView
-        style={styles.overlay}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <View style={styles.card}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={handleClose}
+    >
+      <View style={styles.overlay}>
+        <View
+          style={[
+            styles.card,
+            { paddingBottom: styles.card.paddingBottom + (keyboardInset || insets.bottom) },
+          ]}
+        >
           <View style={styles.header}>
             <Text style={styles.title}>{title}</Text>
             <Pressable onPress={handleClose} disabled={busy} hitSlop={12}>
@@ -158,7 +172,7 @@ export function CancelInvoiceModal({
                   : "Taslak silindi"}
               </Text>
               <Text style={styles.hint}>{doneResult.message}</Text>
-              <Pressable style={styles.doneButton} onPress={onClose}>
+              <Pressable style={styles.doneButton} onPress={handleClose}>
                 <Text style={styles.primaryText}>Tamam</Text>
               </Pressable>
             </View>
@@ -244,7 +258,7 @@ export function CancelInvoiceModal({
             </ScrollView>
           )}
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
@@ -260,7 +274,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 20,
-    paddingBottom: 32,
+    paddingBottom: 24,
     maxHeight: "88%",
     gap: 14,
   },

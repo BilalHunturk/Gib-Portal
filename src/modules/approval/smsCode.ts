@@ -29,3 +29,13 @@ export function extractSmsCode(text: string): string | null {
 
   return withDigit ?? null;
 }
+
+/**
+ * GİB e-Arşiv onay SMS'i mi? Gönderen "GIB" harfli bir ad olduğu için
+ * numaraya göre süzülemiyor; metne bakılır. Örnek (2026-12):
+ * "EARSIV FATURA(INTERAKTIF) ONAYI ICIN SMS SIFRENIZ: 4DFMPP B003"
+ */
+export function isGibApprovalSms(text: string): boolean {
+  const normalized = (text ?? "").replace(/\s+/g, " ").toLocaleUpperCase("en-US");
+  return /SIFRENIZ\s*:/.test(normalized) && /EARSIV|FATURA/.test(normalized);
+}

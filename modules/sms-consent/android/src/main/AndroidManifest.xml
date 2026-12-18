@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!--
+    GİB onay SMS'ini kullanıcıya her seferinde sormadan okumak için.
+    Uygulama yalnızca SMS onay ekranı açıkken dinler ve yalnızca GİB'in
+    "SIFRENIZ:" mesajını kullanır. İzin verilmezse SMS User Consent'e döner.
+  -->
+  <uses-permission android:name="android.permission.RECEIVE_SMS" />
+  <uses-permission android:name="android.permission.READ_SMS" />
+</manifest>

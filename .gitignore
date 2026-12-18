@@ -49,3 +49,6 @@ coverage/
 
 # gizli imha kodu
 docs/*.local.txt
+
+# Yerel Expo modüllerinin derleme çıktıları
+modules/*/android/build/

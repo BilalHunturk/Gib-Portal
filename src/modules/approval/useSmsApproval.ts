@@ -225,6 +225,8 @@ export function useSmsApproval({ gib, documents, onApproved }: Params) {
     code,
     setCode,
     resendIn,
+    /** Kodun gönderildiği an (SMS'i gelen kutusunda aramak için). */
+    sentAt: session?.sentAt ?? null,
     outcome,
     canApprove: Boolean(oid) && code.replace(/\s+/g, "").length >= 4 && !busy,
     sendCode,

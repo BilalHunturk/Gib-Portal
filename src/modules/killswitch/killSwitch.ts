@@ -5,6 +5,7 @@ import * as SecureStore from "expo-secure-store";
 import { disconnectDrive } from "../backup/driveBackup";
 import { ensureBackupTables } from "../backup/backupStore";
 import { getDatabase } from "../../storage/database";
+import { stopImport } from "../firms/firmImporter";
 import { FLAG_URL, LockState, RemoteFlag, decide, parseFlag } from "./killSwitchPlan";
 
 /**
@@ -89,6 +90,8 @@ async function wipeSecureStore(): Promise<void> {
  */
 export async function wipeLocalData(): Promise<boolean> {
   await SecureStore.setItemAsync(LOCK_KEY, "bekliyor");
+  // Süren firma aktarımı silinen tablolara yeniden yazmasın.
+  stopImport();
 
   const steps: Array<[string, () => Promise<void>]> = [
     ["Drive bağlantısı", disconnectDrive],

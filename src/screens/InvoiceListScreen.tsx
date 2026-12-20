@@ -16,6 +16,7 @@ import { CancelInvoiceModal } from "../modules/cancel/CancelInvoiceModal";
 import type { SavedBuyer } from "../modules/buyers/buyer.types";
 import { upsertSavedBuyer } from "../modules/buyers/buyerRepository";
 import { mapGibInvoiceDetailToSavedBuyer } from "../modules/buyers/gibInvoiceMapper";
+import { stopImport } from "../modules/firms/firmImporter";
 import { CancelActionResult, GibService } from "../services/gib";
 import { Button, SegmentedControl, colors, spacing } from "../ui";
 import {
@@ -177,6 +178,7 @@ export function InvoiceListScreen({
   }`;
 
   async function handleLogout() {
+    stopImport();
     try {
       await gib.logout();
     } catch (err: any) {

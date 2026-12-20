@@ -184,7 +184,10 @@ const FirmRow = React.memo(function FirmRow({
   record: FirmRecord;
   onOpen: (firmId: string) => void;
 }) {
-  const place = addresses[0]?.ilce || addresses[0]?.sehir;
+  const place =
+    addresses[0]?.ilce ||
+    addresses[0]?.sehir ||
+    (firm.ayrintiDurumu === "tamam" && addresses.length === 0 ? "adres yok" : "");
   const info = [place, `son fatura ${formatTrDate(firm.sonFatura)}`, `${firm.faturaSayisi} fatura`];
   return (
     <Pressable style={[styles.card, { gap: spacing.xs }]} onPress={() => onOpen(firm.id)} accessibilityRole="button">

@@ -164,6 +164,9 @@ export function FirmScreen({ gib, firmId, onBack, onCreateInvoice, onCreateForm 
               </View>
             );
           })}
+          {firm.ayrintiDurumu === "tamam" && addresses.length === 0 ? (
+            <Text style={styles.muted}>Faturada adres yazmıyor. Adresi elle ekleyebilirsiniz.</Text>
+          ) : null}
           {firm.ayrintiDurumu === "bekliyor" ? <Text style={styles.muted}>Son faturadaki adres henüz alınmadı.</Text> : null}
           {firm.ayrintiDurumu === "alinamadi" ? (
             <View style={styles.row}>

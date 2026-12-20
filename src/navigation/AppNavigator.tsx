@@ -13,6 +13,8 @@ import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
 import { TreatmentSignScreen } from "../screens/treatment/TreatmentSignScreen";
 import { TreatmentArchiveScreen } from "../screens/treatment/TreatmentArchiveScreen";
 import { DriveBackupScreen } from "../screens/treatment/DriveBackupScreen";
+import { PlanEditorScreen } from "../screens/plan/PlanEditorScreen";
+import { PlanListScreen } from "../screens/plan/PlanListScreen";
 import { searchBuyers } from "../modules/buyers/buyerRepository";
 import type { SavedBuyer } from "../modules/buyers/buyer.types";
 import { linkInvoice } from "../modules/treatment/formRules";
@@ -30,6 +32,8 @@ export type RootStackParamList = {
   TreatmentArchive: undefined;
   DriveBackup: undefined;
   BankInfo: undefined;
+  PlanList: undefined;
+  PlanEditor: { planId: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -136,6 +140,7 @@ export function AppNavigator({
                       navigation.navigate("InvoiceDraft", { repeatBuyer: buyer })
                     }
                     onOpenTreatments={() => navigation.navigate("TreatmentArchive")}
+                    onOpenPlans={() => navigation.navigate("PlanList")}
                   />
                 )}
               </Stack.Screen>
@@ -173,6 +178,19 @@ export function AppNavigator({
                     onOpenBackup={() => navigation.navigate("DriveBackup")}
                     onCopy={(formId, mode) => navigation.navigate("TreatmentForm", { copyFromId: formId, copyMode: mode })}
                   />
+                )}
+              </Stack.Screen>
+              <Stack.Screen name="PlanList">
+                {({ navigation }) => (
+                  <PlanListScreen
+                    onBack={() => navigation.goBack()}
+                    onOpenPlan={(planId) => navigation.navigate("PlanEditor", { planId })}
+                  />
+                )}
+              </Stack.Screen>
+              <Stack.Screen name="PlanEditor">
+                {({ navigation, route }) => (
+                  <PlanEditorScreen planId={route.params.planId} onBack={() => navigation.goBack()} />
                 )}
               </Stack.Screen>
               <Stack.Screen name="BankInfo">

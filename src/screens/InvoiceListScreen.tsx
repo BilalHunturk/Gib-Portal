@@ -48,6 +48,7 @@ type Props = {
   onCreateDraft?: () => void;
   onRepeatInvoice?: (buyer: SavedBuyer) => void;
   onOpenTreatments?: () => void;
+  onOpenPlans?: () => void;
 };
 
 export function InvoiceListScreen({
@@ -56,6 +57,7 @@ export function InvoiceListScreen({
   onCreateDraft,
   onRepeatInvoice,
   onOpenTreatments,
+  onOpenPlans,
 }: Props) {
   const insets = useSafeAreaInsets();
   const list = useInvoiceList({ gib });
@@ -252,6 +254,7 @@ export function InvoiceListScreen({
         summary={summary}
         onLogout={handleLogout}
         onOpenTreatments={onOpenTreatments}
+        onOpenPlans={onOpenPlans}
         disabled={list.loading || pdfActions.isBusy}
       />
 

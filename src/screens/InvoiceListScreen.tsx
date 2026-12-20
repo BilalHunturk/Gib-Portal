@@ -48,6 +48,7 @@ type Props = {
   onLogout: () => void;
   onCreateDraft?: () => void;
   onRepeatInvoice?: (buyer: SavedBuyer) => void;
+  onOpenFirms?: () => void;
   onOpenTreatments?: () => void;
   onOpenPlans?: () => void;
 };
@@ -57,6 +58,7 @@ export function InvoiceListScreen({
   onLogout,
   onCreateDraft,
   onRepeatInvoice,
+  onOpenFirms,
   onOpenTreatments,
   onOpenPlans,
 }: Props) {
@@ -255,6 +257,7 @@ export function InvoiceListScreen({
       <InvoiceListHeader
         summary={summary}
         onLogout={handleLogout}
+        onOpenFirms={onOpenFirms}
         onOpenTreatments={onOpenTreatments}
         onOpenPlans={onOpenPlans}
         disabled={list.loading || pdfActions.isBusy}

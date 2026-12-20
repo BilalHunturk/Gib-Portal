@@ -13,10 +13,13 @@ import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
 import { TreatmentSignScreen } from "../screens/treatment/TreatmentSignScreen";
 import { TreatmentArchiveScreen } from "../screens/treatment/TreatmentArchiveScreen";
 import { DriveBackupScreen } from "../screens/treatment/DriveBackupScreen";
+import { FirmListScreen } from "../screens/firms/FirmListScreen";
+import { FirmScreen } from "../screens/firms/FirmScreen";
 import { PlanEditorScreen } from "../screens/plan/PlanEditorScreen";
 import { PlanListScreen } from "../screens/plan/PlanListScreen";
 import { searchBuyers } from "../modules/buyers/buyerRepository";
 import type { SavedBuyer } from "../modules/buyers/buyer.types";
+import { CustomerDraft, customerFromBuyer } from "../modules/treatment/customer";
 import { linkInvoice } from "../modules/treatment/formRules";
 import { InvoicePrefill, buildInvoicePrefill, buyerForInvoice } from "../modules/treatment/invoicePrefill";
 import { SETTING_KEYS, getForm, getSetting, saveForm, setSetting } from "../modules/treatment/treatmentDb";
@@ -27,12 +30,16 @@ export type RootStackParamList = {
   InvoiceList: undefined;
   InvoiceDraft: { prefill?: InvoicePrefill; repeatBuyer?: SavedBuyer; formId?: string } | undefined;
   FirmProfile: undefined;
-  TreatmentForm: { formId?: string; copyFromId?: string; copyMode?: "copy" | "correction" } | undefined;
+  TreatmentForm:
+    | { formId?: string; copyFromId?: string; copyMode?: "copy" | "correction"; customer?: CustomerDraft }
+    | undefined;
   TreatmentSign: { formId: string };
   TreatmentArchive: undefined;
   DriveBackup: undefined;
   BankInfo: undefined;
   PlanList: undefined;
+  FirmList: undefined;
+  Firm: { firmId: string };
   PlanEditor: { planId: string };
 };
 
@@ -139,6 +146,7 @@ export function AppNavigator({
                     onRepeatInvoice={(buyer) =>
                       navigation.navigate("InvoiceDraft", { repeatBuyer: buyer })
                     }
+                    onOpenFirms={() => navigation.navigate("FirmList")}
                     onOpenTreatments={() => navigation.navigate("TreatmentArchive")}
                     onOpenPlans={() => navigation.navigate("PlanList")}
                   />
@@ -180,6 +188,28 @@ export function AppNavigator({
                   />
                 )}
               </Stack.Screen>
+              <Stack.Screen name="FirmList">
+                {({ navigation }) => (
+                  <FirmListScreen
+                    gib={gib}
+                    onBack={() => navigation.goBack()}
+                    onOpenFirm={(firmId) => navigation.navigate("Firm", { firmId })}
+                  />
+                )}
+              </Stack.Screen>
+              <Stack.Screen name="Firm">
+                {({ navigation, route }) => (
+                  <FirmScreen
+                    gib={gib}
+                    firmId={route.params.firmId}
+                    onBack={() => navigation.goBack()}
+                    onCreateInvoice={(buyer) => navigation.navigate("InvoiceDraft", { repeatBuyer: buyer })}
+                    onCreateForm={(buyer) =>
+                      navigation.navigate("TreatmentForm", { customer: customerFromBuyer(buyer) })
+                    }
+                  />
+                )}
+              </Stack.Screen>
               <Stack.Screen name="PlanList">
                 {({ navigation }) => (
                   <PlanListScreen
@@ -208,6 +238,7 @@ export function AppNavigator({
                     formId={route.params?.formId}
                     copyFromId={route.params?.copyFromId}
                     copyMode={route.params?.copyMode}
+                    customer={route.params?.customer}
                     onBack={() => navigation.goBack()}
                     onOpenProfile={() => navigation.navigate("FirmProfile")}
                     onGoSign={(formId) => navigation.replace("TreatmentSign", { formId })}

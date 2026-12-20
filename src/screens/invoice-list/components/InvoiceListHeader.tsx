@@ -7,6 +7,8 @@ type InvoiceListHeaderProps = {
   /** Ör. "1–9 Kasım 2026 · 23 belge" */
   summary: string;
   onLogout: () => void;
+  /** Müşteri firmaları açar. */
+  onOpenFirms?: () => void;
   /** İlaçlama formları arşivini açar. */
   onOpenTreatments?: () => void;
   /** Ekipman yerleşim planlarını açar. */
@@ -14,7 +16,14 @@ type InvoiceListHeaderProps = {
   disabled?: boolean;
 };
 
-export function InvoiceListHeader({ summary, onLogout, onOpenTreatments, onOpenPlans, disabled }: InvoiceListHeaderProps) {
+export function InvoiceListHeader({
+  summary,
+  onLogout,
+  onOpenFirms,
+  onOpenTreatments,
+  onOpenPlans,
+  disabled,
+}: InvoiceListHeaderProps) {
   return (
     <View style={styles.header}>
       <View style={styles.headerText}>
@@ -33,6 +42,11 @@ export function InvoiceListHeader({ summary, onLogout, onOpenTreatments, onOpenP
         >
           <Text style={styles.logoutText}>Çıkış</Text>
         </Pressable>
+        {onOpenFirms ? (
+          <Pressable onPress={onOpenFirms} hitSlop={12} accessibilityRole="button">
+            <Text style={styles.logoutText}>Firmalar</Text>
+          </Pressable>
+        ) : null}
         {onOpenTreatments ? (
           <Pressable onPress={onOpenTreatments} hitSlop={12} accessibilityRole="button">
             <Text style={styles.logoutText}>İlaçlama formları</Text>

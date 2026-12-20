@@ -1,3 +1,4 @@
+import { CustomerDraft, customerAddress, customerDisplayName } from "./customer";
 import { nextFormNumber } from "./formNumber";
 import type { FirmProfile, TreatmentForm } from "./treatment.types";
 
@@ -219,4 +220,25 @@ export function draftFromForm(
 export function markReplaced(old: TreatmentForm, newId: string, now: Date): TreatmentForm | null {
   if (old.status !== "signed") return null;
   return { ...old, status: "cancelled", replacedById: newId, updatedAt: now.toISOString() };
+}
+
+/** Firma ekranından açılan formun müşteri alanları. */
+export function customerFields(
+  customer: CustomerDraft
+): Pick<TreatmentForm, "buyerVknTckn" | "musteriAdi" | "uygulamaAdresi" | "customer"> {
+  return {
+    buyerVknTckn: customer.vknTckn,
+    musteriAdi: customerDisplayName(customer),
+    uygulamaAdresi: customerAddress(customer),
+    customer,
+  };
+}
+
+/** Ad başka müşteriye çevrilirse bağlı firma bırakılır; yoksa fatura eski firmaya kesilirdi. */
+export function renameCustomer(
+  form: Pick<TreatmentForm, "customer" | "buyerVknTckn">,
+  musteriAdi: string
+): Partial<TreatmentForm> {
+  if (!form.customer || musteriAdi.trim() === customerDisplayName(form.customer)) return { musteriAdi };
+  return { musteriAdi, customer: undefined, buyerVknTckn: "" };
 }

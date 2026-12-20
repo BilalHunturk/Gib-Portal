@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { FormErrors, draftFromForm, validateForDraft, withStartDate } from "../../modules/treatment/formRules";
+import type { CustomerDraft } from "../../modules/treatment/customer";
+import { FormErrors, customerFields, draftFromForm, renameCustomer, validateForDraft, withStartDate } from "../../modules/treatment/formRules";
 import {
   SETTING_KEYS,
   getFirmProfile,
@@ -100,12 +101,14 @@ type Props = {
   /** Bu formun bilgileriyle yeni taslak aç (kaydetme kararı kullanıcıda). */
   copyFromId?: string;
   copyMode?: "copy" | "correction";
+  /** Firma ekranından açılınca müşterisi dolu yeni form. */
+  customer?: CustomerDraft;
   onBack: () => void;
   onOpenProfile: () => void;
   onGoSign: (formId: string) => void;
 };
 
-export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", onBack, onOpenProfile, onGoSign }: Props) {
+export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", customer, onBack, onOpenProfile, onGoSign }: Props) {
   const insets = useSafeAreaInsets();
   const [form, setForm] = useState<TreatmentForm | null>(null);
   const [profile, setProfile] = useState<FirmProfile | null>(null);
@@ -149,7 +152,11 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", onB
       // Kopya yalnızca bellekte açılır; değişiklik yapılınca veya imzaya
       // geçilince kaydedilir. Vazgeçilirse arşivde iz kalmaz.
       const source = !existing && copyFromId ? await getForm(copyFromId) : null;
-      const f = existing ?? (source ? draftFromForm(source, Crypto.randomUUID(), new Date(), copyMode) : newForm(p));
+      const f =
+        existing ??
+        (source
+          ? draftFromForm(source, Crypto.randomUUID(), new Date(), copyMode)
+          : { ...newForm(p), ...(customer ? customerFields(customer) : {}) });
       setTarihText(isoToTr(f.tarih));
       lastValidStart.current = f.tarih;
       setBitisTarihiText(f.bitisTarihi ? isoToTr(f.bitisTarihi) : "");
@@ -261,7 +268,7 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", onB
                     key={c.musteriAdi}
                     label={c.musteriAdi}
                     selected={c.musteriAdi === form.musteriAdi.trim()}
-                    onPress={() => update({ musteriAdi: c.musteriAdi, uygulamaAdresi: c.uygulamaAdresi })}
+                    onPress={() => update({ ...renameCustomer(form, c.musteriAdi), uygulamaAdresi: c.uygulamaAdresi })}
                   />
                 ))}
               </View>
@@ -270,7 +277,7 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", onB
           <Field
             label="Müşteri adı (formda yazacak başlık)"
             value={form.musteriAdi}
-            onChangeText={(t) => update({ musteriAdi: t })}
+            onChangeText={(t) => update(renameCustomer(form, t))}
             placeholder="Örn. Amisos Hotel"
             error={errors.musteri}
           />

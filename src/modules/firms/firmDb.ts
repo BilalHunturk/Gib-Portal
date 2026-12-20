@@ -65,6 +65,8 @@ type FirmRow = Omit<Firm, "elleAlanlar"> & { elleAlanlar: string };
 type AddressRow = Omit<FirmAddress, "ana"> & { ana: number };
 type InvoiceRow = Omit<FirmInvoice, "sayilir"> & { sayilir: number };
 
+const FIRM_FIELDS: FirmField[] = ["ad", "telefon", "eposta"];
+
 function manualFields(json: string): FirmField[] {
   try {
     const parsed = JSON.parse(json);
@@ -303,4 +305,37 @@ export async function saveAddress(address: FirmAddress): Promise<void> {
     address.kaynak,
     address.ana ? 1 : 0
   );
+}
+
+/**
+ * Yedekteki elle yazılanları, telefonda zaten olan ve henüz elle değiştirilmemiş
+ * kayıtlara taşır (yeni telefonda önce aktarım yapılıp sonra Drive bağlanınca).
+ */
+export async function mergeManualEdits(
+  firms: Record<string, unknown>[] = [],
+  addresses: Record<string, unknown>[] = []
+): Promise<void> {
+  await inWriteQueue(async () => {
+    const db = getDatabase();
+    for (const row of firms) {
+      const fields = manualFields(String(row.elleAlanlar ?? "")).filter((f) => FIRM_FIELDS.includes(f));
+      if (fields.length === 0) continue;
+      await db.runAsync(
+        `UPDATE firms SET ${fields.map((f) => `${f} = ?`).join(", ")}, elleAlanlar = ? WHERE id = ? AND elleAlanlar = '[]'`,
+        ...fields.map((f) => String(row[f] ?? "")),
+        JSON.stringify(fields),
+        String(row.id)
+      );
+    }
+    for (const row of addresses) {
+      if (row.kaynak !== "elle") continue;
+      await db.runAsync(
+        `UPDATE firm_addresses SET adres = ?, ilce = ?, sehir = ?, kaynak = 'elle' WHERE id = ? AND kaynak = 'fatura'`,
+        String(row.adres ?? ""),
+        String(row.ilce ?? ""),
+        String(row.sehir ?? ""),
+        String(row.id)
+      );
+    }
+  });
 }

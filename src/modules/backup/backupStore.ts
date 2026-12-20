@@ -1,6 +1,6 @@
 import { getDatabase, initDatabase } from "../../storage/database";
 import { listCancelRequestEttns } from "../cancel/cancelRequestStore";
-import { initFirmTables } from "../firms/firmDb";
+import { initFirmTables, mergeManualEdits } from "../firms/firmDb";
 import { initTreatmentTables } from "../treatment/treatmentDb";
 import { APP_DATA_TABLES, AppDataFile, SyncRow, mergeDeletedNumbers } from "./backupPlan";
 
@@ -124,7 +124,7 @@ export async function dumpAppData(): Promise<AppDataFile["tables"]> {
 
 /**
  * Yedekteki satırları ekler; telefonda zaten olan kayıtlar değişmez.
- * Silinen form numaraları ise iki taraftan birleştirilir.
+ * Silinen form numaraları iki taraftan birleştirilir; firmalarda elle yazılanlar korunur.
  */
 export async function restoreAppData(data: AppDataFile): Promise<void> {
   await ensureBackupTables();
@@ -143,6 +143,8 @@ export async function restoreAppData(data: AppDataFile): Promise<void> {
       );
     }
   }
+
+  await mergeManualEdits(data.tables.firms, data.tables.firm_addresses);
 
   const incoming = data.tables.app_settings?.find((r) => r.key === DELETED_NUMBERS_KEY);
   if (incoming && typeof incoming.json === "string") {

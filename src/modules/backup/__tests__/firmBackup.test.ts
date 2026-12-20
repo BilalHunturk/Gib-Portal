@@ -4,7 +4,7 @@ let mockDb: any;
 jest.mock("../../../storage/database", () => ({ initDatabase: async () => undefined, getDatabase: () => mockDb }));
 
 import type { FirmInvoice } from "../../firms/firm.types";
-import { listFirms, saveDetail, saveWeek, updateFirm } from "../../firms/firmDb";
+import { listFirms, saveAddress, saveDetail, saveWeek, updateFirm } from "../../firms/firmDb";
 
 const ID = "vkn:1234567890";
 const inv: FirmInvoice = { ettn: "a", belgeNo: "a", firmId: ID, ad: "ABC", vknTckn: "1234567890", tarih: "2026-10-06", tutar: "1", sayilir: true };
@@ -52,4 +52,29 @@ it("firma tablosu olmayan eski yedek açılır", async () => {
   const store = freshPhone();
   await store.restoreAppData({ v: 1, savedAt: "", tables: { app_settings: [{ key: "x", json: "{}" }] } });
   expect(await listFirms()).toEqual([]);
+});
+
+it("yeni telefonda önce aktarım, sonra yedek: elle yazılanlar geri gelir", async () => {
+  const oldPhone = freshPhone();
+  await oldPhone.ensureBackupTables();
+  const detail = { type: "corporate", adres: "Lise 1", mahalleSemtIlce: "Atakum", sehir: "Samsun" } as any;
+  await saveWeek(week, [inv], true);
+  await saveDetail(ID, "a", detail);
+  await updateFirm(ID, { telefon: "0532" });
+  await saveAddress({ ...(await listFirms())[0].addresses[0], adres: "Lise 1 Kat 2", kaynak: "elle" });
+  const tables = await oldPhone.dumpAppData();
+
+  const newPhone = freshPhone();
+  await newPhone.ensureBackupTables();
+  await saveWeek(week, [{ ...inv, ad: "ABC Yeni" }], true);
+  await saveDetail(ID, "a", detail);
+  await newPhone.restoreAppData({ v: 1, savedAt: "", tables });
+  expect((await listFirms())[0]).toMatchObject({
+    firm: { ad: "ABC Yeni", telefon: "0532", elleAlanlar: ["telefon"] },
+    addresses: [{ adres: "Lise 1 Kat 2", kaynak: "elle" }],
+  });
+
+  await updateFirm(ID, { telefon: "0555" });
+  await newPhone.restoreAppData({ v: 1, savedAt: "", tables });
+  expect((await listFirms())[0].firm.telefon).toBe("0555");
 });

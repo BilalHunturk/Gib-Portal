@@ -10,6 +10,9 @@ export type Firm = {
   vknTckn: string;
   ad: string;
   tur: "corporate" | "person";
+  /** Şahıs alıcıda faturadaki ad ve soyad. */
+  aliciAdi: string;
+  aliciSoyadi: string;
   vergiDairesi: string;
   telefon: string;
   eposta: string;
@@ -20,7 +23,8 @@ export type Firm = {
   sonFaturaJson: string | null;
   elleAlanlar: FirmField[];
   ayrintiDurumu: DetailStatus;
-  updatedAt: string;
+  /** Ayrıntının istendiği fatura; daha yenisi gelince ayrıntı yenilenir. */
+  ayrintiEttn: string | null;
 };
 
 export type FirmAddress = {
@@ -30,6 +34,8 @@ export type FirmAddress = {
   ilce: string;
   sehir: string;
   kaynak: "fatura" | "elle";
+  /** Son faturadaki adres; yeni fatura ve form bununla dolar. */
+  ana: boolean;
 };
 
 export type FirmInvoice = {

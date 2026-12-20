@@ -17,7 +17,7 @@ function lowerTr(value: string): string {
 }
 
 /** Arama için: küçük harf, Türkçe harfler sadeleşmiş ("İlkadım" → "ilkadim"). */
-function fold(value: string): string {
+export function fold(value: string): string {
   return lowerTr(value)
     .replace(/ı/g, "i")
     .normalize("NFD")

@@ -1,0 +1,294 @@
+import { getDatabase, initDatabase } from "../../storage/database";
+import type { SavedBuyer } from "../buyers/buyer.types";
+import type { Firm, FirmAddress, FirmField, FirmInvoice, FirmRecord, ScanWeek } from "./firm.types";
+import { fold } from "./firmRules";
+
+const TABLES = [
+  `CREATE TABLE IF NOT EXISTS firms (
+     id TEXT PRIMARY KEY NOT NULL,
+     vknTckn TEXT NOT NULL,
+     ad TEXT NOT NULL,
+     tur TEXT NOT NULL,
+     aliciAdi TEXT NOT NULL DEFAULT '',
+     aliciSoyadi TEXT NOT NULL DEFAULT '',
+     vergiDairesi TEXT NOT NULL DEFAULT '',
+     telefon TEXT NOT NULL DEFAULT '',
+     eposta TEXT NOT NULL DEFAULT '',
+     ilkFatura TEXT NOT NULL,
+     sonFatura TEXT NOT NULL,
+     faturaSayisi INTEGER NOT NULL,
+     sonFaturaJson TEXT,
+     elleAlanlar TEXT NOT NULL DEFAULT '[]',
+     ayrintiDurumu TEXT NOT NULL DEFAULT 'bekliyor',
+     ayrintiEttn TEXT
+   )`,
+  `CREATE TABLE IF NOT EXISTS firm_addresses (
+     id TEXT PRIMARY KEY NOT NULL,
+     firmId TEXT NOT NULL,
+     adres TEXT NOT NULL,
+     ilce TEXT NOT NULL,
+     sehir TEXT NOT NULL,
+     kaynak TEXT NOT NULL,
+     ana INTEGER NOT NULL DEFAULT 0
+   )`,
+  `CREATE TABLE IF NOT EXISTS firm_invoices (
+     ettn TEXT PRIMARY KEY NOT NULL,
+     belgeNo TEXT NOT NULL,
+     firmId TEXT NOT NULL,
+     ad TEXT NOT NULL,
+     vknTckn TEXT NOT NULL,
+     tarih TEXT NOT NULL,
+     tutar TEXT NOT NULL,
+     sayilir INTEGER NOT NULL
+   )`,
+  `CREATE INDEX IF NOT EXISTS firm_invoices_firm ON firm_invoices (firmId, tarih)`,
+  `CREATE TABLE IF NOT EXISTS firm_scan_weeks (start TEXT PRIMARY KEY NOT NULL)`,
+];
+
+export async function initFirmTables(): Promise<void> {
+  await initDatabase();
+  for (const sql of TABLES) {
+    await getDatabase().runAsync(sql);
+  }
+}
+
+// ---- Satır çevirme ----
+
+type FirmRow = Omit<Firm, "elleAlanlar"> & { elleAlanlar: string };
+type AddressRow = Omit<FirmAddress, "ana"> & { ana: number };
+type InvoiceRow = Omit<FirmInvoice, "sayilir"> & { sayilir: number };
+
+function manualFields(json: string): FirmField[] {
+  try {
+    const parsed = JSON.parse(json);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+const toFirm = (row: FirmRow): Firm => ({ ...row, elleAlanlar: manualFields(row.elleAlanlar) });
+const toAddress = (row: AddressRow): FirmAddress => ({ ...row, ana: Boolean(row.ana) });
+
+// ---- Tarama ----
+
+/** Firmanın sayı, tarih ve adını sayılan faturalarından yeniden hesaplar. */
+async function refreshFirm(txn: any, firmId: string): Promise<void> {
+  const invoices = (await txn.getAllAsync(
+    `SELECT * FROM firm_invoices WHERE firmId = ? AND sayilir = 1 ORDER BY tarih DESC, belgeNo DESC`,
+    firmId
+  )) as InvoiceRow[];
+  const current = (await txn.getFirstAsync(`SELECT * FROM firms WHERE id = ?`, firmId)) as FirmRow | null;
+
+  if (invoices.length === 0) {
+    // Elle girilen bilgiler kaybolmasın diye kayıt durur; listede görünmez.
+    if (current) await txn.runAsync(`UPDATE firms SET faturaSayisi = 0 WHERE id = ?`, firmId);
+    return;
+  }
+
+  const newest = invoices[0];
+  const oldest = invoices[invoices.length - 1];
+  if (!current) {
+    await txn.runAsync(
+      `INSERT INTO firms (id, vknTckn, ad, tur, ilkFatura, sonFatura, faturaSayisi) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      firmId,
+      newest.vknTckn,
+      newest.ad,
+      newest.vknTckn.length === 10 ? "corporate" : "person",
+      oldest.tarih,
+      newest.tarih,
+      invoices.length
+    );
+    return;
+  }
+
+  const ad = manualFields(current.elleAlanlar).includes("ad") ? current.ad : newest.ad;
+  const detail = current.ayrintiEttn === newest.ettn ? current.ayrintiDurumu : "bekliyor";
+  await txn.runAsync(
+    `UPDATE firms SET ad = ?, ilkFatura = ?, sonFatura = ?, faturaSayisi = ?, ayrintiDurumu = ? WHERE id = ?`,
+    ad,
+    oldest.tarih,
+    newest.tarih,
+    invoices.length,
+    detail,
+    firmId
+  );
+}
+
+/**
+ * Bir haftanın faturalarını, firmalarını ve "tarandı" bilgisini tek işlemde
+ * yazar. `complete` false ise (içinde bulunulan hafta) hafta yeniden taranır.
+ */
+export async function saveWeek(week: ScanWeek, invoices: FirmInvoice[], complete: boolean): Promise<void> {
+  await getDatabase().withExclusiveTransactionAsync(async (txn: any) => {
+    const touched = new Set<string>();
+    for (const i of invoices) {
+      await txn.runAsync(
+        `INSERT OR REPLACE INTO firm_invoices (ettn, belgeNo, firmId, ad, vknTckn, tarih, tutar, sayilir)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        i.ettn,
+        i.belgeNo,
+        i.firmId,
+        i.ad,
+        i.vknTckn,
+        i.tarih,
+        i.tutar,
+        i.sayilir ? 1 : 0
+      );
+      touched.add(i.firmId);
+    }
+    for (const firmId of touched) {
+      await refreshFirm(txn, firmId);
+    }
+    if (complete) {
+      await txn.runAsync(`INSERT OR REPLACE INTO firm_scan_weeks (start) VALUES (?)`, week.start);
+    }
+  });
+}
+
+export async function finishedWeeks(): Promise<Set<string>> {
+  const rows = (await getDatabase().getAllAsync(`SELECT start FROM firm_scan_weeks`)) as Array<{ start: string }>;
+  return new Set(rows.map((r) => r.start));
+}
+
+// ---- Ayrıntı (adres, son fatura kalemleri) ----
+
+/** Adresi istenecek firmalar ve en yeni faturaları; yeni faturalı firma önce. */
+export async function firmsWithoutDetail(): Promise<{ firmId: string; ettn: string }[]> {
+  const rows = (await getDatabase().getAllAsync(
+    `SELECT f.id AS firmId,
+            (SELECT i.ettn FROM firm_invoices i WHERE i.firmId = f.id AND i.sayilir = 1
+              ORDER BY i.tarih DESC, i.belgeNo DESC LIMIT 1) AS ettn
+       FROM firms f
+      WHERE f.ayrintiDurumu = 'bekliyor' AND f.faturaSayisi > 0
+      ORDER BY f.sonFatura DESC, f.id`
+  )) as Array<{ firmId: string; ettn: string | null }>;
+  // Yedekten gelen firmanın faturası henüz taranmamış olabilir.
+  return rows.filter((r): r is { firmId: string; ettn: string } => Boolean(r.ettn));
+}
+
+export async function saveDetail(firmId: string, ettn: string, buyer: SavedBuyer): Promise<void> {
+  await getDatabase().withExclusiveTransactionAsync(async (txn: any) => {
+    const row = (await txn.getFirstAsync(`SELECT * FROM firms WHERE id = ?`, firmId)) as FirmRow | null;
+    if (!row) return;
+    const manual = manualFields(row.elleAlanlar);
+    const keep = (field: FirmField, incoming?: string) =>
+      manual.includes(field) ? row[field] : incoming?.trim() || row[field];
+
+    await txn.runAsync(
+      `UPDATE firms SET tur = ?, aliciAdi = ?, aliciSoyadi = ?, vergiDairesi = ?, telefon = ?, eposta = ?,
+              sonFaturaJson = ?, ayrintiDurumu = 'tamam', ayrintiEttn = ? WHERE id = ?`,
+      buyer.type,
+      buyer.aliciAdi ?? "",
+      buyer.aliciSoyadi ?? "",
+      buyer.vergiDairesi?.trim() || row.vergiDairesi,
+      keep("telefon", buyer.tel),
+      keep("eposta", buyer.eposta),
+      buyer.lastInvoiceJson ?? row.sonFaturaJson,
+      ettn,
+      firmId
+    );
+
+    const adres = (buyer.adres ?? "").trim();
+    const ilce = (buyer.mahalleSemtIlce ?? "").trim();
+    const sehir = (buyer.sehir ?? "").trim();
+    if (!adres && !ilce) return;
+
+    // Kimlik adresin kendisinden gelir: elle düzeltilen adresin eski hali geri eklenmez.
+    const id = `${firmId}#${fold([adres, ilce, sehir].join(" ")).replace(/[^a-z0-9]+/g, " ").trim()}`;
+    await txn.runAsync(
+      `INSERT OR IGNORE INTO firm_addresses (id, firmId, adres, ilce, sehir, kaynak, ana) VALUES (?, ?, ?, ?, ?, 'fatura', 0)`,
+      id,
+      firmId,
+      adres,
+      ilce,
+      sehir
+    );
+    await txn.runAsync(`UPDATE firm_addresses SET ana = (id = ?) WHERE firmId = ?`, id, firmId);
+  });
+}
+
+export async function markDetailFailed(firmId: string, ettn: string): Promise<void> {
+  await getDatabase().runAsync(
+    `UPDATE firms SET ayrintiDurumu = 'alinamadi', ayrintiEttn = ? WHERE id = ?`,
+    ettn,
+    firmId
+  );
+}
+
+/** Alınamayan adresleri yeniden sıraya koyar (tek firma ya da hepsi). */
+export async function retryDetails(firmId?: string): Promise<void> {
+  const sql = `UPDATE firms SET ayrintiDurumu = 'bekliyor' WHERE ayrintiDurumu = 'alinamadi'`;
+  if (firmId) await getDatabase().runAsync(`${sql} AND id = ?`, firmId);
+  else await getDatabase().runAsync(sql);
+}
+
+// ---- Okuma ve elle düzenleme ----
+
+const ADDRESS_ORDER = `ORDER BY ana DESC, rowid`;
+
+export async function listFirms(): Promise<FirmRecord[]> {
+  const db = getDatabase();
+  const firms = (await db.getAllAsync(
+    `SELECT * FROM firms WHERE faturaSayisi > 0 ORDER BY sonFatura DESC, ad`
+  )) as FirmRow[];
+  const addresses = (await db.getAllAsync(`SELECT * FROM firm_addresses ${ADDRESS_ORDER}`)) as AddressRow[];
+  const byFirm = new Map<string, FirmAddress[]>();
+  for (const row of addresses) {
+    const list = byFirm.get(row.firmId);
+    if (list) list.push(toAddress(row));
+    else byFirm.set(row.firmId, [toAddress(row)]);
+  }
+  return firms.map((row) => ({ firm: toFirm(row), addresses: byFirm.get(row.id) ?? [] }));
+}
+
+export async function getFirm(id: string): Promise<(FirmRecord & { invoices: FirmInvoice[] }) | null> {
+  const db = getDatabase();
+  const row = (await db.getFirstAsync(`SELECT * FROM firms WHERE id = ?`, id)) as FirmRow | null;
+  if (!row) return null;
+  const addresses = (await db.getAllAsync(
+    `SELECT * FROM firm_addresses WHERE firmId = ? ${ADDRESS_ORDER}`,
+    id
+  )) as AddressRow[];
+  const invoices = (await db.getAllAsync(
+    `SELECT * FROM firm_invoices WHERE firmId = ? AND sayilir = 1 ORDER BY tarih DESC, belgeNo DESC`,
+    id
+  )) as InvoiceRow[];
+  return {
+    firm: toFirm(row),
+    addresses: addresses.map(toAddress),
+    invoices: invoices.map((i) => ({ ...i, sayilir: true })),
+  };
+}
+
+/** Elle yazılan alanlar işaretlenir; sonraki taramalar onları değiştirmez. */
+export async function updateFirm(id: string, changes: Partial<Pick<Firm, FirmField>>): Promise<void> {
+  await getDatabase().withExclusiveTransactionAsync(async (txn: any) => {
+    const row = (await txn.getFirstAsync(`SELECT * FROM firms WHERE id = ?`, id)) as FirmRow | null;
+    if (!row) return;
+    const next = { ad: row.ad, telefon: row.telefon, eposta: row.eposta, ...changes };
+    const manual = new Set([...manualFields(row.elleAlanlar), ...(Object.keys(changes) as FirmField[])]);
+    await txn.runAsync(
+      `UPDATE firms SET ad = ?, telefon = ?, eposta = ?, elleAlanlar = ? WHERE id = ?`,
+      next.ad,
+      next.telefon,
+      next.eposta,
+      JSON.stringify([...manual].sort()),
+      id
+    );
+  });
+}
+
+export async function saveAddress(address: FirmAddress): Promise<void> {
+  await getDatabase().runAsync(
+    `INSERT INTO firm_addresses (id, firmId, adres, ilce, sehir, kaynak, ana) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET adres = excluded.adres, ilce = excluded.ilce, sehir = excluded.sehir, kaynak = excluded.kaynak`,
+    address.id,
+    address.firmId,
+    address.adres,
+    address.ilce,
+    address.sehir,
+    address.kaynak,
+    address.ana ? 1 : 0
+  );
+}

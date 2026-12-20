@@ -5,6 +5,7 @@ import * as SecureStore from "expo-secure-store";
 import { disconnectDrive } from "../backup/driveBackup";
 import { ensureBackupTables } from "../backup/backupStore";
 import { getDatabase } from "../../storage/database";
+import { inWriteQueue } from "../../storage/writeQueue";
 import { stopImport } from "../firms/firmImporter";
 import { FLAG_URL, LockState, RemoteFlag, decide, parseFlag } from "./killSwitchPlan";
 
@@ -95,7 +96,8 @@ export async function wipeLocalData(): Promise<boolean> {
 
   const steps: Array<[string, () => Promise<void>]> = [
     ["Drive bağlantısı", disconnectDrive],
-    ["veritabanı", wipeDatabase],
+    // Aktarımın yarım kalan yazması bitsin, sonra silinsin.
+    ["veritabanı", () => inWriteQueue(wipeDatabase)],
     // SQLite klasörü açık veritabanını tutar; satırlar yukarıda silindi.
     ["dosyalar", () => wipeDirectory(FileSystem.documentDirectory, ["SQLite"])],
     ["önbellek", () => wipeDirectory(FileSystem.cacheDirectory)],

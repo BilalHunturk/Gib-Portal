@@ -104,5 +104,7 @@ it("yarım kalan hafta bitmiş sayılmaz", async () => {
     saveWeek(week("2026-10-05"), [inv("b", "2026-10-06"), inv("c", "2026-10-06", { ad: undefined as any, firmId: null as any })], true)
   ).rejects.toThrow();
   expect([...(await finishedWeeks())]).toEqual([]);
-  expect((await getFirm(ID))!.invoices.map((i) => i.ettn)).toEqual(["a"]);
+  await saveWeek(week("2026-10-05"), [inv("b", "2026-10-06")], true);
+  expect([...(await finishedWeeks())]).toEqual(["2026-10-05"]);
+  expect((await getFirm(ID))!.firm.faturaSayisi).toBe(2);
 });

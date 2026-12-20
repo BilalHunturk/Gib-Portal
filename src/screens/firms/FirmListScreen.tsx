@@ -127,7 +127,7 @@ export function FirmListScreen({ gib, onBack, onOpenFirm }: Props) {
         subtitle={all.length ? `${all.length} firma` : undefined}
         onBack={onBack}
         right={
-          all.length && !importState.calisiyor ? (
+          all.length && !importState.calisiyor && !missingWeeks && !waiting ? (
             <Button title="Yenile" variant="secondary" size="sm" onPress={() => start()} />
           ) : undefined
         }

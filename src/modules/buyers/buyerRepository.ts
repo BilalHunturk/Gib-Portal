@@ -1,3 +1,4 @@
+import { inWriteQueue } from "../../storage/writeQueue";
 import { getDatabase, initDatabase } from "../../storage/database";
 import { InvoiceDraftInput } from "../../models/invoiceDraft";
 import { firmToBuyer } from "../firms/firmBuyer";
@@ -111,8 +112,8 @@ export async function upsertSavedBuyer(candidate: SavedBuyer): Promise<void> {
     candidate.lastInvoiceJson ??
     (candidate.lastInvoice ? JSON.stringify(candidate.lastInvoice) : null);
 
-  await db.withExclusiveTransactionAsync(async (txn: any) => {
-    const existingRaw = await txn.getFirstAsync(
+  await inWriteQueue(async () => {
+    const existingRaw = await db.getFirstAsync(
       `SELECT id, useCount, lastInvoiceJson FROM buyers WHERE vknTckn = ? LIMIT 1`,
       candidate.vknTckn
     );
@@ -127,7 +128,7 @@ export async function upsertSavedBuyer(candidate: SavedBuyer): Promise<void> {
     if (existing) {
       const newUseCount = (existing.useCount || 0) + 1;
       const nextInvoiceJson = invoiceJson ?? existing.lastInvoiceJson ?? null;
-      await txn.runAsync(
+      await db.runAsync(
         `UPDATE buyers SET
             type = ?,
             displayName = ?,
@@ -169,7 +170,7 @@ export async function upsertSavedBuyer(candidate: SavedBuyer): Promise<void> {
         ]
       );
     } else {
-      await txn.runAsync(
+      await db.runAsync(
         `INSERT INTO buyers (
             id, vknTckn, type, displayName, aliciUnvan, aliciAdi, aliciSoyadi,
             vergiDairesi, adres, mahalleSemtIlce, sehir, ulke, tel, eposta, websitesi,

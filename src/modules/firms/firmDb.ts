@@ -45,11 +45,17 @@ const TABLES = [
   `CREATE TABLE IF NOT EXISTS firm_scan_weeks (start TEXT PRIMARY KEY NOT NULL)`,
 ];
 
+/** Tabloları hazırlanmış veritabanları; aramada her tuşta yeniden denenmesin. */
+const ready = new WeakSet<object>();
+
 export async function initFirmTables(): Promise<void> {
   await initDatabase();
+  const db = getDatabase();
+  if (ready.has(db)) return;
   for (const sql of TABLES) {
-    await getDatabase().runAsync(sql);
+    await db.runAsync(sql);
   }
+  ready.add(db);
 }
 
 // ---- Satır çevirme ----

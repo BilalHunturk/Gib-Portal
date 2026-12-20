@@ -119,8 +119,20 @@ export function parseFormBackup(text: string): FormBackupFile | null {
   }
 }
 
-/** Uygulama verisi: firma profili, ilaç kataloğu, ayarlar, kayıtlı alıcılar, iptal talepleri. */
-export const APP_DATA_TABLES = ["firm_profile", "biocides", "app_settings", "buyers", "cancel_requests"] as const;
+/**
+ * Uygulama verisi: firma profili, ilaç kataloğu, ayarlar, kayıtlı alıcılar, iptal
+ * talepleri, müşteri firmalar ve adresleri. Firmaların fatura özetleri yedeklenmez;
+ * yeni telefonda GİB'den yeniden taranır.
+ */
+export const APP_DATA_TABLES = [
+  "firm_profile",
+  "biocides",
+  "app_settings",
+  "buyers",
+  "cancel_requests",
+  "firms",
+  "firm_addresses",
+] as const;
 export type AppDataTable = (typeof APP_DATA_TABLES)[number];
 export type AppDataFile = { v: 1; savedAt: string; tables: Partial<Record<AppDataTable, Record<string, unknown>[]>> };
 

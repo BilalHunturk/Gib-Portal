@@ -1,5 +1,6 @@
 import { getDatabase, initDatabase } from "../../storage/database";
 import { listCancelRequestEttns } from "../cancel/cancelRequestStore";
+import { initFirmTables } from "../firms/firmDb";
 import { initTreatmentTables } from "../treatment/treatmentDb";
 import { APP_DATA_TABLES, AppDataFile, SyncRow, mergeDeletedNumbers } from "./backupPlan";
 
@@ -28,6 +29,7 @@ export function ensureBackupTables(): Promise<void> {
       await initDatabase();
       await initTreatmentTables();
       await listCancelRequestEttns(); // cancel_requests tablosunu oluşturur
+      await initFirmTables();
       const db = getDatabase();
       await db.runAsync(
         `CREATE TABLE IF NOT EXISTS drive_sync (key TEXT PRIMARY KEY NOT NULL, fileId TEXT NOT NULL, version TEXT NOT NULL, syncedAt TEXT NOT NULL)`

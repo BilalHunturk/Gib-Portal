@@ -1,5 +1,8 @@
 import { getDatabase, initDatabase } from "../../storage/database";
 import { InvoiceDraftInput } from "../../models/invoiceDraft";
+import { firmToBuyer } from "../firms/firmBuyer";
+import { initFirmTables, listFirms } from "../firms/firmDb";
+import { firmIdOf } from "../firms/firmRules";
 import { mapInvoiceInputToSavedBuyer, matchesBuyerQuery } from "./buyerMapper";
 import { SavedBuyer, SavedInvoiceTemplate } from "./buyer.types";
 
@@ -209,18 +212,35 @@ export async function upsertBuyerFromInvoiceInput(
 /**
  * Türkçe büyük/küçük harf duyarsız alıcı araması (VKN/TCKN, unvan, ad, soyad).
  * SQLite'ın LIKE operatörü İ/ı/Ş/ş harflerinde duyarsız çalışmadığı için
- * en son kullanılan kayıtlar JS tarafında tr-TR ile süzülür.
+ * kayıtlar JS tarafında tr-TR ile süzülür. Önce kayıtlı alıcılar, sonra
+ * faturalardan aktarılan firmalar gelir; aynı numarada kayıtlı alıcı kalır.
  */
 export async function searchBuyers(query: string, limit = 20): Promise<SavedBuyer[]> {
   if (!query || !query.trim()) return [];
   const all = await sqlAll<SavedBuyer>(
-    `SELECT * FROM buyers ORDER BY lastUsedAt DESC LIMIT 300`,
+    `SELECT * FROM buyers ORDER BY lastUsedAt DESC`,
     []
   );
-  return all
-    .map(hydrateBuyer)
-    .filter((buyer) => matchesBuyerQuery(buyer, query))
-    .slice(0, limit);
+  const matches = all.filter((buyer) => matchesBuyerQuery(buyer, query)).map(hydrateBuyer);
+  if (matches.length >= limit) return matches.slice(0, limit);
+
+  const known = new Set(all.map((buyer) => firmIdOf(buyer.vknTckn, buyer.displayName)));
+  const firms = (await importedFirms())
+    .filter(({ firm }) => !known.has(firm.id))
+    .map(firmToBuyer)
+    .filter((buyer) => matchesBuyerQuery(buyer, query));
+  return [...matches, ...firms].slice(0, limit);
+}
+
+/** Firmalar okunamazsa kayıtlı alıcı araması yine çalışsın. */
+async function importedFirms() {
+  try {
+    await initFirmTables();
+    return await listFirms();
+  } catch (err) {
+    console.warn("firmalar okunamadı", err);
+    return [];
+  }
 }
 
 export async function getRecentBuyers(limit = 10): Promise<SavedBuyer[]> {

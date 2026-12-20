@@ -7,7 +7,7 @@ jest.mock("../../../storage/database", () => ({ initDatabase: async () => undefi
 jest.mock("../../cancel/cancelRequestStore", () => ({ listCancelRequestEttns: async () => new Set(["iptal"]) }));
 
 import { finishedWeeks, firmsWithoutDetail, initFirmTables, listFirms } from "../firmDb";
-import { countMissingWeeks, getImportState, startImport, stopImport } from "../firmImporter";
+import { countMissingWeeks, getImportState, onImportFinished, startImport, stopImport } from "../firmImporter";
 
 const TODAY = "2026-12-20";
 const DETAIL = { vknTckn: "1", aliciUnvan: "A", bulvarcaddesokak: "Lise 1", mahalleSemtIlce: "Atakum", sehir: "Samsun" };
@@ -124,4 +124,14 @@ it("bu telefondan iptal talebi gönderilen fatura sayılmaz", async () => {
   const iptal = { ...row(7), ettn: "iptal" };
   await run(fakeGib((s) => (s === FIRST ? [iptal, row(8)] : [])));
   expect((await listFirms()).map((r) => r.firm.ad)).toEqual(["F8"]);
+});
+
+it("bitince haber verir, elle durdurulunca vermez", async () => {
+  const done = jest.fn();
+  const off = onImportFinished(done);
+  await run(fakeGib(() => []));
+  expect(done).toHaveBeenCalledTimes(1);
+  await run(fakeGib(() => { stopImport(); return []; }));
+  expect(done).toHaveBeenCalledTimes(1);
+  off();
 });

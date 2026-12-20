@@ -49,6 +49,17 @@ export function useImportState(): ImportState {
   return useSyncExternalStore(subscribe, getImportState);
 }
 
+const finishListeners = new Set<() => void>();
+
+/**
+ * Aktarım kendiliğinden bitince çağrılır (ör. yedek almak için). stopImport ile
+ * durunca çağrılmaz: uzaktan silme sırasında yarım veri yedeğe gitmesin.
+ */
+export function onImportFinished(listener: () => void) {
+  finishListeners.add(listener);
+  return () => void finishListeners.delete(listener);
+}
+
 // ---- Çalıştırma ----
 
 const todayText = () => dayjs().format("YYYY-MM-DD");
@@ -107,6 +118,7 @@ export function startImport(gib: ImportGib, options: ImportOptions = {}): Promis
         running = null;
         wake = null;
         emit({ calisiyor: false, asama: null });
+        if (!stopped) finishListeners.forEach((listener) => listener());
       });
   }
   return running;

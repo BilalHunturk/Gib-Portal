@@ -7,6 +7,7 @@ import { AppNavigator } from "./src/navigation/AppNavigator";
 import { GibService } from "./src/services/gib";
 import { initDriveBackup, requestBackup } from "./src/modules/backup/driveBackup";
 import { GuardResult, runKillSwitchCheck } from "./src/modules/killswitch/killSwitch";
+import { onImportFinished } from "./src/modules/firms/firmImporter";
 import { DisabledScreen } from "./src/screens/DisabledScreen";
 
 /** Uygulama açıkken uzaktan imha bayrağı bu aralıkla yeniden okunur. */
@@ -73,11 +74,16 @@ export default function App() {
         if (result === "ok") requestBackup();
       });
     });
+    // Aktarılan firmalar beklemeden yedeğe girsin.
+    const offImport = onImportFinished(() => {
+      if (!lockedRef.current) requestBackup();
+    });
     const timer = setInterval(() => {
       checkKillSwitch().catch(() => undefined);
     }, KILL_CHECK_INTERVAL_MS);
     return () => {
       sub.remove();
+      offImport();
       clearInterval(timer);
     };
   }, []);

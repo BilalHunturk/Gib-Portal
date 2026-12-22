@@ -18,7 +18,7 @@ import { upsertSavedBuyer } from "../modules/buyers/buyerRepository";
 import { mapGibInvoiceDetailToSavedBuyer } from "../modules/buyers/gibInvoiceMapper";
 import { stopImport } from "../modules/firms/firmImporter";
 import { CancelActionResult, GibService } from "../services/gib";
-import { Button, SegmentedControl, colors, spacing } from "../ui";
+import { Button, SegmentedControl, SideMenu, SideMenuItem, colors, spacing } from "../ui";
 import {
   DateRangeFilter,
   EmptyInvoiceList,
@@ -53,10 +53,10 @@ type Props = {
   onEditDraft?: (target: DraftEditTarget) => void;
   /** Düzenleme ekranında değişen taslak; listede yenisiyle değiştirilir. */
   changedDocument?: GibDocument | null;
-  onOpenFirms?: () => void;
-  onOpenTreatments?: () => void;
-  onOpenPlans?: () => void;
-  onOpenOffers?: () => void;
+  /** Yan menüde "Faturalar"ın altına gelen bölümler. */
+  menuSections: SideMenuItem[];
+  /** Yan menüde ayrı grupta duran ayar ekranları. */
+  menuSettings: SideMenuItem[];
 };
 
 export function InvoiceListScreen({
@@ -66,15 +66,14 @@ export function InvoiceListScreen({
   onRepeatInvoice,
   onEditDraft,
   changedDocument,
-  onOpenFirms,
-  onOpenTreatments,
-  onOpenPlans,
-  onOpenOffers,
+  menuSections,
+  menuSettings,
 }: Props) {
   const insets = useSafeAreaInsets();
   const list = useInvoiceList({ gib });
   const pdfActions = useInvoiceListPdfActions({ gib, loading: list.loading });
 
+  const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   // Onay modalına gidecek belgeler: tek kart için 1, toplu onayda seçilenler.
@@ -271,15 +270,7 @@ export function InvoiceListScreen({
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.md }]}>
-      <InvoiceListHeader
-        summary={summary}
-        onLogout={handleLogout}
-        onOpenFirms={onOpenFirms}
-        onOpenTreatments={onOpenTreatments}
-        onOpenPlans={onOpenPlans}
-        onOpenOffers={onOpenOffers}
-        disabled={list.loading || pdfActions.isBusy}
-      />
+      <InvoiceListHeader summary={summary} onOpenMenu={() => setMenuOpen(true)} />
 
       <FlatList
         data={visibleDocuments}
@@ -348,6 +339,20 @@ export function InvoiceListScreen({
           />
         </View>
       ) : null}
+
+      <SideMenu
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        groups={[
+          [{ label: "Faturalar", current: true, onPress: () => {} }, ...menuSections],
+          menuSettings,
+        ]}
+        footer={{
+          label: "Çıkış",
+          onPress: handleLogout,
+          disabled: list.loading || pdfActions.isBusy,
+        }}
+      />
 
       {approvalTargets ? (
         <SmsApprovalModal

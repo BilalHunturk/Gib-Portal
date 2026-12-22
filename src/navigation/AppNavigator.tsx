@@ -162,10 +162,17 @@ export function AppNavigator({
                     }
                     onEditDraft={(edit) => navigation.navigate("InvoiceDraft", { edit })}
                     changedDocument={changedDocument}
-                    onOpenFirms={() => navigation.navigate("FirmList")}
-                    onOpenTreatments={() => navigation.navigate("TreatmentArchive")}
-                    onOpenPlans={() => navigation.navigate("PlanList")}
-                    onOpenOffers={() => navigation.navigate("OfferList")}
+                    menuSections={[
+                      { label: "Firmalar", onPress: () => navigation.navigate("FirmList") },
+                      { label: "İlaçlama formları", onPress: () => navigation.navigate("TreatmentArchive") },
+                      { label: "Risk analizi", onPress: () => navigation.navigate("PlanList") },
+                      { label: "Teklifler", onPress: () => navigation.navigate("OfferList") },
+                    ]}
+                    menuSettings={[
+                      { label: "Firma bilgileri", onPress: () => navigation.navigate("FirmProfile") },
+                      { label: "Banka bilgileri", onPress: () => navigation.navigate("BankInfo") },
+                      { label: "Yedekleme", onPress: () => navigation.navigate("DriveBackup") },
+                    ]}
                   />
                 )}
               </Stack.Screen>

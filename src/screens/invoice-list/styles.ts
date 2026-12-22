@@ -16,15 +16,40 @@ export const styles = StyleSheet.create({
   // Başlık
   header: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "flex-start",
-    paddingHorizontal: spacing.lg,
+    paddingLeft: spacing.sm,
+    paddingRight: spacing.lg,
     paddingBottom: spacing.md,
-    gap: spacing.md,
+    gap: spacing.xs,
   },
   headerText: {
     flex: 1,
-    gap: spacing.xs,
+  },
+  titleRow: {
+    minHeight: touchTarget,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  envBadge: {
+    alignSelf: "center",
+  },
+  menuButton: {
+    width: touchTarget,
+    height: touchTarget,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    borderRadius: radius.md,
+  },
+  menuButtonPressed: {
+    backgroundColor: colors.primarySoft,
+  },
+  menuBar: {
+    width: 22,
+    height: 2.5,
+    borderRadius: 2,
+    backgroundColor: colors.text,
   },
   title: {
     fontSize: 28,
@@ -33,11 +58,6 @@ export const styles = StyleSheet.create({
   },
   subtitle: {
     color: colors.textMuted,
-  },
-  logoutText: {
-    color: colors.textMuted,
-    fontWeight: "700",
-    paddingVertical: spacing.sm,
   },
 
   // Tarih filtresi

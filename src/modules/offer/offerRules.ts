@@ -4,6 +4,7 @@ import { EQUIPMENT, PlacementPlan } from "../plan/plan.types";
 import { toIsoDate } from "../plan/planDocument";
 import { equipmentCounts, programOf, zoneViews } from "../plan/planRisk";
 import type { Offer, OfferText } from "./offer.types";
+import { trLower } from "../../utils/trText";
 
 /** Teklifin kuralları; hepsi saf işlevdir. */
 
@@ -55,7 +56,7 @@ export function createOffer(id: string, musteriAdi: string, yer: string, metin: 
 }
 
 const sameName = (a: string, b: string) =>
-  a.trim().toLocaleLowerCase("tr") === b.trim().toLocaleLowerCase("tr");
+  trLower(a.trim()) === trLower(b.trim());
 
 /** Müşterinin en son güncellenen risk analizi (planlar yeniden eskiye sıralıdır). */
 export const planFor = (plans: PlacementPlan[], musteriAdi: string) =>

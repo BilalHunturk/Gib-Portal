@@ -1,6 +1,7 @@
 import { InvoiceDraftInput } from "../../models/invoiceDraft";
 import { SavedBuyer, SavedInvoiceTemplate } from "./buyer.types";
 import { toTrDecimal } from "./gibInvoiceMapper";
+import { trNormalize } from "../../utils/trText";
 
 export function buildTemplateFromInvoiceInput(
   input: InvoiceDraftInput
@@ -61,12 +62,11 @@ export function mapInvoiceInputToSavedBuyer(input: InvoiceDraftInput): SavedBuye
   };
 }
 
-function normalizeTr(value: string): string {
-  return String(value ?? "").toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
-}
+/** Aramada bakılan alanlar. */
+export type BuyerNames = Pick<SavedBuyer, "vknTckn" | "displayName" | "aliciUnvan" | "aliciAdi" | "aliciSoyadi">;
 
-export function matchesBuyerQuery(buyer: SavedBuyer, query: string): boolean {
-  const q = normalizeTr(query);
+export function matchesBuyerQuery(buyer: BuyerNames, query: string): boolean {
+  const q = trNormalize(query);
   if (!q) return true;
 
   return [
@@ -76,5 +76,5 @@ export function matchesBuyerQuery(buyer: SavedBuyer, query: string): boolean {
     buyer.aliciAdi,
     buyer.aliciSoyadi,
     `${buyer.aliciAdi || ""} ${buyer.aliciSoyadi || ""}`,
-  ].some((field) => normalizeTr(field || "").includes(q));
+  ].some((field) => trNormalize(field || "").includes(q));
 }

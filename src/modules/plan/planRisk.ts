@@ -2,6 +2,7 @@ import {
   EQUIPMENT, PlacementPlan, PlanEquipment, PlanRisk, RiskZone, Score, Siklik, equipmentCode, equipmentInfo,
 } from "./plan.types";
 import { equipmentLabels } from "./planRooms";
+import { trLower, trUpper } from "../../utils/trText";
 
 /** Risk tablosunun kuralları. Hepsi saf işlevdir; plan değiştirilmez, yenisi döner. */
 
@@ -50,7 +51,7 @@ const SUGGESTIONS: Array<{ words: string[]; zararlilar: string[]; giris: string[
 ];
 
 function suggestionFor(ad: string): { zararlilar: string[]; giris: string[] } {
-  const name = `${ad.toLocaleLowerCase("tr")} `;
+  const name = `${trLower(ad)} `;
   return SUGGESTIONS.find((s) => s.words.some((w) => name.includes(w))) ?? { zararlilar: [], giris: [] };
 }
 
@@ -195,7 +196,7 @@ export function assignEquipment(plan: PlacementPlan, keys: string[], zoneId: str
 export function onlemText(zone: ZoneView): string {
   const devices = EQUIPMENT.filter((e) => zone.equipment.some((x) => x.item.type === e.type)).map(
     // "Böcek Monitörü" cümle içinde "böcek monitörü" olur.
-    (e) => e.ad.charAt(0) + e.ad.slice(1).toLocaleLowerCase("tr")
+    (e) => e.ad.charAt(0) + trLower(e.ad.slice(1))
   );
   return sentence([...devices, ...zone.onlemler]);
 }
@@ -206,8 +207,8 @@ export function sentence(parts: string[]): string {
     .map((p, i) => {
       const first = p.charAt(0);
       // "WC kapısı" gibi kısaltmalar bozulmasın.
-      const keep = p.charAt(1) !== "" && p.charAt(1) === p.charAt(1).toLocaleUpperCase("tr") && p.charAt(1) !== p.charAt(1).toLocaleLowerCase("tr");
-      return (i === 0 || keep ? first : first.toLocaleLowerCase("tr")) + p.slice(1);
+      const keep = p.charAt(1) !== "" && p.charAt(1) === trUpper(p.charAt(1)) && p.charAt(1) !== trLower(p.charAt(1));
+      return (i === 0 || keep ? first : trLower(first)) + p.slice(1);
     })
     .join(", ");
 }

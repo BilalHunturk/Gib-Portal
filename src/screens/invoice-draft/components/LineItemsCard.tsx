@@ -13,6 +13,7 @@ import { lineErrorKey } from "../domain/invoiceDraftValidation";
 import type { InvoiceDraftFormController } from "../hooks/useInvoiceDraftForm";
 import { styles } from "../styles";
 import type { DraftLineForm } from "../types";
+import { trLower } from "../../../utils/trText";
 
 type Props = {
   form: InvoiceDraftFormController;
@@ -74,7 +75,7 @@ export function LineItemsCard({ form, loading }: Props) {
         const hasError = Object.keys(errors).some((key) => key.startsWith(`line.${line.id}.`));
         const discountRate = parseTrNumber(line.iskontoOrani) ?? 0;
         const discountSummary =
-          discountRate > 0 ? `%${line.iskontoOrani} ${line.iskontoArttm.toLocaleLowerCase("tr-TR")}` : "Yok";
+          discountRate > 0 ? `%${line.iskontoOrani} ${trLower(line.iskontoArttm)}` : "Yok";
         const hasOtherTax = Boolean(line.vergiCesidi && line.vergiCesidi.trim());
 
         return (
@@ -95,7 +96,7 @@ export function LineItemsCard({ form, loading }: Props) {
                   <Text style={[styles.lineSubtitle, hasError && styles.errorText]}>
                     {hasError
                       ? "Eksik veya hatalı alan var"
-                      : `${line.miktar || "0"} ${getGibUnitLabel(line.birim || "C62").toLocaleLowerCase("tr-TR")} · KDV %${line.kdvOrani || "0"}`}
+                      : `${line.miktar || "0"} ${trLower(getGibUnitLabel(line.birim || "C62"))} · KDV %${line.kdvOrani || "0"}`}
                   </Text>
                 </View>
                 <Text style={styles.lineAmount}>{formatMoney(lineTotal.genelToplam)} TL</Text>

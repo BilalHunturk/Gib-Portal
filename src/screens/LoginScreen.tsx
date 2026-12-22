@@ -23,10 +23,11 @@ const PASSWORD_KEY = "gib_password";
 type Props = {
   gib: GibService;
   onLoggedIn: () => void;
-  autoLoginFailed?: boolean;
+  /** Açılıştaki otomatik giriş olmadıysa nedeni. */
+  autoLoginError?: string;
 };
 
-export function LoginScreen({ gib, onLoggedIn, autoLoginFailed }: Props) {
+export function LoginScreen({ gib, onLoggedIn, autoLoginError }: Props) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -41,10 +42,10 @@ export function LoginScreen({ gib, onLoggedIn, autoLoginFailed }: Props) {
   }, []);
 
   useEffect(() => {
-    if (autoLoginFailed) {
-      setError("Otomatik giriş başarısız. Lütfen tekrar deneyin.");
+    if (autoLoginError) {
+      setError(`Otomatik giriş yapılamadı. ${autoLoginError}`);
     }
-  }, [autoLoginFailed]);
+  }, [autoLoginError]);
 
   async function loadSavedCredentialsForDisplay() {
     try {

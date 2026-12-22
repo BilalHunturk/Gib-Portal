@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button, colors, radius, spacing, typography } from "../../ui";
 import { useKeyboardInset } from "../../ui/useKeyboardInset";
 import { Chip, styles as common } from "../treatment/common";
+import { trLower } from "../../utils/trText";
 
 type Props = {
   visible: boolean;
@@ -39,9 +40,9 @@ export function TextPromptModal({
     if (visible) setValue(initialValue);
   }, [visible, initialValue]);
 
-  const query = value.trim().toLocaleLowerCase("tr");
+  const query = trLower(value.trim());
   const shown = filterSuggestions
-    ? suggestions.filter((s) => s.toLocaleLowerCase("tr").includes(query)).slice(0, 6)
+    ? suggestions.filter((s) => trLower(s).includes(query)).slice(0, 6)
     : suggestions;
 
   return (

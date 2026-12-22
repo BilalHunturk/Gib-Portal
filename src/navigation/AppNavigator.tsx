@@ -10,6 +10,7 @@ import { BankInfoScreen } from "../screens/BankInfoScreen";
 import type { GibDocument } from "../models/gibDocument";
 import type { DraftEditTarget } from "../screens/invoice-draft/domain/draftEdit";
 import { GibService } from "../services/gib";
+import { ErrorBoundary } from "../ui";
 import { FirmProfileScreen } from "../screens/treatment/FirmProfileScreen";
 import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
 import { TreatmentSignScreen } from "../screens/treatment/TreatmentSignScreen";
@@ -59,7 +60,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 type Props = {
   gib: GibService;
   loggedIn: boolean;
-  autoLoginFailed: boolean;
+  autoLoginError: string;
   onLoggedIn: () => void;
   onLogout: () => void;
 };
@@ -100,12 +101,14 @@ async function linkInvoiceToForm(formId: string, ettn: string, belgeNo: string, 
 export function AppNavigator({
   gib,
   loggedIn,
-  autoLoginFailed,
+  autoLoginError,
   onLoggedIn,
   onLogout,
 }: Props) {
-  // Düzenlenen taslak, arkada açık duran listeye buradan geçer.
+  // Oluşan ya da düzenlenen taslak, arkada açık duran listeye buradan geçer.
   const [changedDocument, setChangedDocument] = useState<GibDocument | null>(null);
+  // Artınca liste GİB'den yenilenir (oluşan taslağın belgesi bulunamadıysa).
+  const [listVersion, setListVersion] = useState(0);
 
   const linking = useMemo(
     () => ({
@@ -136,14 +139,22 @@ export function AppNavigator({
           },
         }}
       >
-        <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Navigator
+          screenOptions={{ headerShown: false }}
+          // Bir ekran hata verirse yalnız o ekran etkilenir.
+          screenLayout={({ children, navigation }) => (
+            <ErrorBoundary onBack={navigation.canGoBack() ? () => navigation.goBack() : undefined}>
+              {children}
+            </ErrorBoundary>
+          )}
+        >
           {!loggedIn ? (
             <Stack.Screen name="Login">
               {() => (
                 <LoginScreen
                   gib={gib}
                   onLoggedIn={onLoggedIn}
-                  autoLoginFailed={autoLoginFailed}
+                  autoLoginError={autoLoginError}
                 />
               )}
             </Stack.Screen>
@@ -162,6 +173,7 @@ export function AppNavigator({
                     }
                     onEditDraft={(edit) => navigation.navigate("InvoiceDraft", { edit })}
                     changedDocument={changedDocument}
+                    listVersion={listVersion}
                     menuSections={[
                       { label: "Firmalar", onPress: () => navigation.navigate("FirmList") },
                       { label: "İlaçlama formları", onPress: () => navigation.navigate("TreatmentArchive") },
@@ -187,6 +199,7 @@ export function AppNavigator({
                     edit={route.params?.edit}
                     onEditDraft={(edit) => navigation.replace("InvoiceDraft", { edit })}
                     onDraftChanged={setChangedDocument}
+                    onListOutdated={() => setListVersion((v) => v + 1)}
                     onDraftCreated={(doc, birimFiyat) => {
                       const formId = route.params?.formId;
                       if (formId) {

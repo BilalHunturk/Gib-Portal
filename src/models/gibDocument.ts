@@ -1,3 +1,4 @@
+import { trLower } from "../utils/trText";
 export type GibDocument = {
   ettn: string;
   belgeNo: string;
@@ -26,13 +27,13 @@ export function parseGibDocument(row: any): GibDocument {
 
 /** GİB onay durumu metni "Onaylandı" mı? ("Onaylanmadı" ile karıştırmadan.) */
 export function isApprovedStatus(status: string): boolean {
-  const normalized = String(status ?? "").toLocaleLowerCase("tr-TR");
+  const normalized = trLower(String(status ?? ""));
   return normalized.includes("onaylandı") && !normalized.includes("onaylanmadı");
 }
 
 /** Belge silinmiş veya iptal edilmiş / iptal talebi oluşturulmuş mu? */
 export function isCancelledOrDeletedStatus(status: string): boolean {
-  const normalized = String(status ?? "").toLocaleLowerCase("tr-TR");
+  const normalized = trLower(String(status ?? ""));
   return normalized.includes("iptal") || normalized.includes("silin");
 }
 
@@ -42,7 +43,7 @@ export const DELETED_STATUS = "Silinmiş";
 
 /** Onaylı fatura için iptal talebi gönderildi mi (silinmiş taslaktan farklı)? */
 export function isCancelRequestedStatus(status: string): boolean {
-  return String(status ?? "").toLocaleLowerCase("tr-TR").includes("iptal");
+  return trLower(String(status ?? "")).includes("iptal");
 }
 
 /**

@@ -36,6 +36,6 @@ export function extractSmsCode(text: string): string | null {
  * "EARSIV FATURA(INTERAKTIF) ONAYI ICIN SMS SIFRENIZ: 4DFMPP B003"
  */
 export function isGibApprovalSms(text: string): boolean {
-  const normalized = (text ?? "").replace(/\s+/g, " ").toLocaleUpperCase("en-US");
+  const normalized = (text ?? "").replace(/\s+/g, " ").toUpperCase();
   return /SIFRENIZ\s*:/.test(normalized) && /EARSIV|FATURA/.test(normalized);
 }

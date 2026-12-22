@@ -1,5 +1,6 @@
 import { isBankInfoLine } from "../../models/bankInfo";
 import type { SavedBuyer, SavedInvoiceLine, SavedInvoiceTemplate } from "./buyer.types";
+import { trLower } from "../../utils/trText";
 
 function str(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -27,7 +28,7 @@ const numStr = toTrDecimal;
 export function stripAutoNoteLines(note: string): string {
   return note
     .split(/\r?\n/)
-    .filter((line) => !/^yalnız\s*;/.test(line.trim().toLocaleLowerCase("tr-TR")))
+    .filter((line) => !/^yalnız\s*;/.test(trLower(line.trim())))
     .filter((line) => !isBankInfoLine(line))
     .join("\n")
     .trim();

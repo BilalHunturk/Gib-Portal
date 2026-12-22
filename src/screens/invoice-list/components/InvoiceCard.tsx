@@ -17,7 +17,6 @@ type InvoiceCardProps = {
   isSharing: boolean;
   isRepeating?: boolean;
   isEditOpening?: boolean;
-  isBusy: boolean;
   /** Geri çağrılar belgeyi alır; ekran bunları sabit tutar ki kartlar boşuna yeniden çizilmesin. */
   onOpenPdf: (doc: GibDocument) => void;
   onSharePdf: (doc: GibDocument) => void;
@@ -48,7 +47,6 @@ export const InvoiceCard = memo(function InvoiceCard({
   isSharing,
   isRepeating = false,
   isEditOpening = false,
-  isBusy,
   onOpenPdf,
   onSharePdf,
   onApprove,
@@ -58,7 +56,10 @@ export const InvoiceCard = memo(function InvoiceCard({
   selected = false,
   onToggleSelect,
 }: InvoiceCardProps) {
-  const actionsDisabled = loading || isBusy || isRepeating;
+  // Yalnız bu kartın işi sürerken kilitlenir. Liste yenilenirken PDF ve seçim
+  // çalışır; faturayı değiştiren işlemler güncel durumu bekler.
+  const isBusy = isOpening || isSharing || isRepeating || isEditOpening;
+  const changesDisabled = loading || isBusy;
   const isApproved = isApprovedStatus(document.onayDurumu);
   const isCancelled = isCancelledOrDeletedStatus(document.onayDurumu);
   const canApprove = Boolean(document.ettn) && isPendingDraftStatus(document.onayDurumu);
@@ -73,17 +74,16 @@ export const InvoiceCard = memo(function InvoiceCard({
     <Pressable
       style={[styles.item, selected && styles.itemSelected]}
       onPress={canApprove && onToggleSelect ? () => onToggleSelect(document) : undefined}
-      disabled={!canApprove || !onToggleSelect || actionsDisabled}
+      disabled={!canApprove || !onToggleSelect}
     >
       <View style={styles.itemTop}>
         {canApprove && onToggleSelect ? (
           <Pressable
             onPress={() => onToggleSelect(document)}
-            disabled={actionsDisabled}
             hitSlop={10}
             style={styles.selectRow}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: selected, disabled: actionsDisabled }}
+            accessibilityState={{ checked: selected }}
             accessibilityLabel="Toplu onay için seç"
           >
             <View style={[styles.checkbox, selected && styles.checkboxChecked]}>
@@ -109,7 +109,7 @@ export const InvoiceCard = memo(function InvoiceCard({
           title="PDF"
           onPress={() => onOpenPdf(document)}
           loading={isOpening}
-          disabled={actionsDisabled}
+          disabled={isBusy}
           flex
           accessibilityLabel="PDF görüntüle"
         />
@@ -119,7 +119,7 @@ export const InvoiceCard = memo(function InvoiceCard({
           title="Paylaş"
           onPress={() => onSharePdf(document)}
           loading={isSharing}
-          disabled={actionsDisabled}
+          disabled={isBusy}
           flex
           accessibilityLabel="PDF paylaş"
         />
@@ -129,7 +129,7 @@ export const InvoiceCard = memo(function InvoiceCard({
             variant="successOutline"
             title="Onayla"
             onPress={() => onApprove(document)}
-            disabled={actionsDisabled}
+            disabled={changesDisabled}
             flex
             accessibilityLabel="SMS ile onayla"
           />
@@ -145,7 +145,7 @@ export const InvoiceCard = memo(function InvoiceCard({
               title="Düzenle"
               onPress={() => onEdit(document)}
               loading={isEditOpening}
-              disabled={actionsDisabled}
+              disabled={changesDisabled}
               flex
               accessibilityLabel="Taslak faturayı düzenle"
             />
@@ -157,7 +157,7 @@ export const InvoiceCard = memo(function InvoiceCard({
               title="Tekrar Kes"
               onPress={() => onRepeat(document)}
               loading={isRepeating}
-              disabled={actionsDisabled}
+              disabled={isBusy}
               flex
               accessibilityLabel="Bu faturanın bilgileriyle yeni fatura oluştur"
             />
@@ -168,7 +168,7 @@ export const InvoiceCard = memo(function InvoiceCard({
               variant="danger"
               title={isApproved ? "İptal Talebi" : "Taslağı Sil"}
               onPress={() => onCancel(document)}
-              disabled={actionsDisabled}
+              disabled={changesDisabled}
               flex
               accessibilityLabel={isApproved ? "İptal talebi oluştur" : "Taslak faturayı sil"}
             />

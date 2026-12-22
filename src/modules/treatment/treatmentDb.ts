@@ -1,4 +1,5 @@
-import { getDatabase, initDatabase } from "../../storage/database";
+import { getDatabase } from "../../storage/database";
+import { oncePerDatabase } from "../../storage/tables";
 import { DEFAULT_PROFILE } from "./defaultProfile";
 import type { Biocide, FirmProfile, TreatmentForm } from "./treatment.types";
 
@@ -42,12 +43,11 @@ function parse<T>(row: { json?: string } | null | undefined): T | null {
   }
 }
 
-export async function initTreatmentTables(): Promise<void> {
-  await initDatabase();
+export const initTreatmentTables = oncePerDatabase(async (database) => {
   for (const sql of TABLES) {
-    await db().runAsync(sql);
+    await database.runAsync(sql);
   }
-}
+});
 
 // ---- Firma profili ----
 

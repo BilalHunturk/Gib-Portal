@@ -20,7 +20,7 @@ const LABELS = {
 export function normalizeIban(raw: string): string {
   return String(raw ?? "")
     .replace(/\s+/g, "")
-    .toLocaleUpperCase("en-US");
+    .toUpperCase();
 }
 
 /** "TR120006..." → "TR12 0006 ..." (okunaklı, 4'lü gruplar). */

@@ -1,5 +1,5 @@
 import { Alert } from "react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { GibDocument } from "../../../models/gibDocument";
 import { GibService } from "../../../services/gib";
@@ -12,7 +12,6 @@ type DocumentAction = {
 
 type UseInvoiceListPdfActionsParams = {
   gib: GibService;
-  loading: boolean;
 };
 
 export function getInvoiceListDocumentKey(doc: GibDocument) {
@@ -21,14 +20,19 @@ export function getInvoiceListDocumentKey(doc: GibDocument) {
 
 export function useInvoiceListPdfActions({
   gib,
-  loading,
 }: UseInvoiceListPdfActionsParams) {
   const [documentAction, setDocumentAction] = useState<DocumentAction | null>(
     null
   );
   const [pdfUriCache, setPdfUriCache] = useState<Record<string, string>>({});
 
-  const isBusy = Boolean(documentAction);
+  // Yeni dokunuş ya da "Vazgeç" öncekinin sonucunu geçersiz kılar.
+  const requestId = useRef(0);
+
+  function cancel() {
+    requestId.current += 1;
+    setDocumentAction(null);
+  }
 
   function clearPdfCache() {
     setPdfUriCache({});
@@ -57,60 +61,49 @@ export function useInvoiceListPdfActions({
     return fileUri;
   }
 
-  async function openDocumentPdf(doc: GibDocument) {
+  async function run(
+    doc: GibDocument,
+    type: DocumentAction["type"],
+    use: (uri: string) => Promise<void>,
+    errorTitle: string
+  ) {
     const key = getInvoiceListDocumentKey(doc);
 
-    if (!key || isBusy || loading) {
+    if (!key) {
       return;
     }
 
-    try {
-      setDocumentAction({
-        key,
-        type: "open",
-      });
+    const id = ++requestId.current;
+    const isCurrent = () => id === requestId.current;
+    setDocumentAction({ key, type });
 
+    try {
       const fileUri = await getDocumentPdfUri(doc);
 
-      // PDF hazırlandıktan sonra görüntüleyici açılırken butonu serbest bırakıyoruz.
+      if (!isCurrent()) {
+        return;
+      }
+
+      // Dosya hazır; görüntüleyici ya da paylaşım ekranı açılırken düğme serbest kalır.
       setDocumentAction(null);
 
-      await openPdfFile(fileUri);
+      await use(fileUri);
     } catch (err: any) {
-      Alert.alert(
-        "PDF Görüntüleme Hatası",
-        err?.message ?? "Belge görüntülenemedi."
-      );
+      if (isCurrent()) {
+        Alert.alert(errorTitle, err?.message ?? "Belge hazırlanamadı.");
+      }
     } finally {
-      setDocumentAction(null);
+      if (isCurrent()) {
+        setDocumentAction(null);
+      }
     }
   }
 
-  async function shareDocumentPdf(doc: GibDocument) {
-    const key = getInvoiceListDocumentKey(doc);
+  const openDocumentPdf = (doc: GibDocument) =>
+    run(doc, "open", openPdfFile, "PDF Görüntüleme Hatası");
 
-    if (!key || isBusy || loading) {
-      return;
-    }
-
-    try {
-      setDocumentAction({
-        key,
-        type: "share",
-      });
-
-      const fileUri = await getDocumentPdfUri(doc);
-
-      // Paylaşım ekranı açılmadan önce butonu serbest bırakıyoruz.
-      setDocumentAction(null);
-
-      await sharePdfFile(fileUri);
-    } catch (err: any) {
-      Alert.alert("Paylaşım Hatası", err?.message ?? "Belge paylaşılamadı.");
-    } finally {
-      setDocumentAction(null);
-    }
-  }
+  const shareDocumentPdf = (doc: GibDocument) =>
+    run(doc, "share", (uri) => sharePdfFile(uri), "Paylaşım Hatası");
 
   function getActionState(doc: GibDocument) {
     const key = getInvoiceListDocumentKey(doc);
@@ -118,13 +111,12 @@ export function useInvoiceListPdfActions({
     return {
       isOpening: documentAction?.key === key && documentAction.type === "open",
       isSharing: documentAction?.key === key && documentAction.type === "share",
-      isBusy,
     };
   }
 
   return {
-    documentAction,
-    isBusy,
+    isBusy: Boolean(documentAction),
+    cancel,
     openDocumentPdf,
     shareDocumentPdf,
     getActionState,

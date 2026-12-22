@@ -3,7 +3,13 @@ import { Alert } from "react-native";
 
 import { GibDocument } from "../../../models/gibDocument";
 import { InvoiceDraftInput } from "../../../models/invoiceDraft";
-import { GibService } from "../../../services/gib";
+import {
+  CreateDraftStage,
+  DraftUncertainError,
+  DuplicateInvoiceError,
+  GibService,
+} from "../../../services/gib";
+import { isApprovedStatus } from "../../../models/gibDocument";
 import { upsertBuyerFromInvoiceInput } from "../../../modules/buyers/buyerRepository";
 import { formatMoney } from "../domain/invoiceDraftCalculations";
 import type { DraftEditTarget } from "../domain/draftEdit";
@@ -16,10 +22,20 @@ type UseInvoiceDraftCreationParams = {
   totals: DraftTotals;
   /** Doluysa yeni belge açılmaz, bu taslak güncellenir. */
   edit?: DraftEditTarget;
+  /** Taslak oluşmuş olabilir ama belgesi bulunamadı; fatura listesi yenilenmeli. */
+  onListOutdated?: () => void;
+};
+
+const STAGE_TEXT: Record<CreateDraftStage, string> = {
+  checking: "Aynı fatura var mı bakılıyor…",
+  sending: "Fatura GİB'e gönderiliyor…",
+  verifying: "GİB'de oluştuğu kontrol ediliyor…",
 };
 
 type UseInvoiceDraftCreationResult = {
   loading: boolean;
+  /** Gönderim sürerken gösterilecek adım. */
+  stageText: string;
   resultText: string;
   createdDraftInput: InvoiceDraftInput | null;
   createdDocument: GibDocument | null;
@@ -36,8 +52,10 @@ export function useInvoiceDraftCreation({
   buildInput,
   totals,
   edit,
+  onListOutdated,
 }: UseInvoiceDraftCreationParams): UseInvoiceDraftCreationResult {
   const [loading, setLoading] = useState(false);
+  const [stageText, setStageText] = useState("");
   const [resultText, setResultText] = useState("");
   const [createdDocument, setCreatedDocument] = useState<GibDocument | null>(null);
   const [createdMessage, setCreatedMessage] = useState("");
@@ -94,14 +112,34 @@ export function useInvoiceDraftCreation({
     );
   }
 
-  async function executeCreateDraft(draftInput: InvoiceDraftInput) {
+  function confirmDuplicate(draftInput: InvoiceDraftInput, existing: GibDocument[]) {
+    const list = existing
+      .slice(0, 3)
+      .map((doc) => `• ${doc.belgeNo || "Numarasız"} – ${isApprovedStatus(doc.onayDurumu) ? "Onaylı" : "Taslak"}`)
+      .join("\n");
+    Alert.alert(
+      "Bu Alıcıya Fatura Zaten Var",
+      `${draftInput.tarih} tarihli ${existing.length} fatura bulundu:\n${list}\n\nAynı işi ikinci kez kesiyor olabilirsiniz. Yeni fatura oluşturulmadı.`,
+      [
+        { text: "Vazgeç", style: "cancel" },
+        { text: "Yine de Yeni Oluştur", style: "destructive", onPress: () => void executeCreateDraft(draftInput, true) },
+      ]
+    );
+    // Kullanıcı var olan faturayı listede görebilsin.
+    onListOutdated?.();
+  }
+
+  async function executeCreateDraft(draftInput: InvoiceDraftInput, allowDuplicate = false) {
     try {
       setLoading(true);
       setResultText("");
       setCreatedDocument(null);
       setCreatedMessage("");
 
-      const result = await gib.createInvoiceDraft(draftInput);
+      const result = await gib.createInvoiceDraft(draftInput, {
+        allowDuplicate,
+        onStage: (stage) => setStageText(STAGE_TEXT[stage]),
+      });
       const input = result.input;
 
       setResultText(JSON.stringify(result.raw, null, 2));
@@ -114,6 +152,8 @@ export function useInvoiceDraftCreation({
           : "Fatura taslağı oluşturuldu ancak belge otomatik eşleştirilemedi. Faturalar ekranından açabilirsiniz."
       );
 
+      if (!result.document) onListOutdated?.();
+
       Alert.alert("Başarılı", "Fatura taslağı oluşturuldu.");
 
       // Alıcıyı ve son fatura kalemlerini yerel hafızaya kaydet; başarı akışını bekletme/bozma.
@@ -121,17 +161,25 @@ export function useInvoiceDraftCreation({
         console.warn("buyer upsert failed", e)
       );
     } catch (err: any) {
+      if (err instanceof DuplicateInvoiceError) {
+        confirmDuplicate(draftInput, err.existing);
+        return;
+      }
       const message = err?.message ?? "Fatura taslağı oluşturulamadı.";
       setResultText(message);
-      Alert.alert("Hata", message);
+      const uncertain = err instanceof DraftUncertainError;
+      if (uncertain) onListOutdated?.();
+      Alert.alert(uncertain ? "Sonuç Belli Değil" : "Fatura Oluşturulamadı", message);
     } finally {
       setLoading(false);
+      setStageText("");
     }
   }
 
   async function executeUpdateDraft(draftInput: InvoiceDraftInput, target: DraftEditTarget) {
     try {
       setLoading(true);
+      setStageText("Değişiklikler GİB'e kaydediliyor…");
       setResultText("");
 
       const result = await gib.updateInvoiceDraft(draftInput, target.detail);
@@ -150,14 +198,16 @@ export function useInvoiceDraftCreation({
     } catch (err: any) {
       const message = err?.message ?? "Taslak güncellenemedi.";
       setResultText(message);
-      Alert.alert("Hata", message);
+      Alert.alert("Kaydedilemedi", message);
     } finally {
       setLoading(false);
+      setStageText("");
     }
   }
 
   return {
     loading,
+    stageText,
     resultText,
     createdDraftInput,
     createdDocument,

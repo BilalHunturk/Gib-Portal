@@ -5,6 +5,7 @@ import { initPlanTables, listPlans } from "../plan/planDb";
 import type { Offer } from "./offer.types";
 import { getOfferText, initOfferTables, saveOffer } from "./offerDb";
 import { applyPlan, createOffer, planFor } from "./offerRules";
+import { trLower } from "../../utils/trText";
 
 /** Müşteriye yeni teklif açar; adres kayıtlı alıcıdan, ekipman ve sıklık risk analizinden gelir. */
 export async function startOffer(musteriAdi: string, yer?: string): Promise<Offer> {
@@ -13,7 +14,7 @@ export async function startOffer(musteriAdi: string, yer?: string): Promise<Offe
   const name = musteriAdi.trim();
   let place = yer?.trim() ?? "";
   if (!place) {
-    const same = (n: string) => n.trim().toLocaleLowerCase("tr") === name.toLocaleLowerCase("tr");
+    const same = (n: string) => trLower(n.trim()) === trLower(name);
     const buyer = (await searchBuyers(name, 10).catch(() => [])).find((b) => same(b.displayName));
     place = [buyer?.adres, buyer?.mahalleSemtIlce, buyer?.sehir].filter(Boolean).join(", ");
   }

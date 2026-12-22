@@ -2,6 +2,7 @@ import { GibClient } from "./gibClient";
 import { GibAuthService } from "./gibAuthService";
 import { CancelActionResult, GibCancelService } from "./gibCancelService";
 import { GibDocumentService } from "./gibDocumentService";
+import { GibConnectionError } from "./gibErrors";
 import { GibInvoiceService } from "./gibInvoiceService";
 import { GibPdfService } from "./gibPdfService";
 import { GibQrService } from "./gibQrService";
@@ -18,6 +19,7 @@ import {
   InvoiceDraftInput,
 } from "../../models/invoiceDraft";
 import {
+  CreateDraftOptions,
   CreateInvoiceDraftResult,
   UpdateInvoiceDraftResult,
 } from "./gibInvoiceService";
@@ -59,6 +61,11 @@ export class GibService {
 
   get isLoggedIn(): boolean {
     return this.client.isLoggedIn();
+  }
+
+  /** Girişi yapılmış kullanıcı kodu; giriş yoksa boş. */
+  get username(): string {
+    return this.authService.username;
   }
 
   login(username: string, password: string): Promise<string> {
@@ -123,9 +130,10 @@ export class GibService {
   }
 
   createInvoiceDraft(
-    input: InvoiceDraftInput
+    input: InvoiceDraftInput,
+    options?: CreateDraftOptions
   ): Promise<CreateInvoiceDraftResult> {
-    return this.invoiceService.createInvoiceDraft(input);
+    return this.invoiceService.createInvoiceDraft(input, options);
   }
 
   /** Onaysız taslağı yerinde günceller (yeni belge açmaz). */
@@ -151,7 +159,17 @@ export class GibService {
     oid: string,
     documents: GibDocument[]
   ): Promise<ApprovalResult> {
-    await this.signService.signWithSmsCode(code, oid, documents);
+    try {
+      await this.signService.signWithSmsCode(code, oid, documents);
+    } catch (error) {
+      if (!(error instanceof GibConnectionError)) throw error;
+      // Cevap gelmedi ama GİB onaylamış olabilir; kesinleşmişse kullanıcıya hata gösterilmez.
+      const result = await this.verifyApproval(documents);
+      if (result.outcome === "confirmed") return result;
+      throw new GibConnectionError(
+        "GİB cevap vermedi; onayın tamamlanıp tamamlanmadığı belli değil. Birkaç dakika sonra Faturalar listesini yenileyip durumuna bakın."
+      );
+    }
     return this.verifyApproval(documents);
   }
 
@@ -229,10 +247,11 @@ export { GibAuthService } from "./gibAuthService";
 export { GibCancelService } from "./gibCancelService";
 export type { CancelActionResult } from "./gibCancelService";
 export { GibDocumentService } from "./gibDocumentService";
-export { GibInvoiceService } from "./gibInvoiceService";
+export { DraftUncertainError, DuplicateInvoiceError, GibInvoiceService } from "./gibInvoiceService";
+export type { CreateDraftStage } from "./gibInvoiceService";
 export { GibPdfService } from "./gibPdfService";
 export { GibQrService } from "./gibQrService";
-export { GibApiError, GibSessionExpiredError } from "./gibErrors";
+export { GibApiError, GibConnectionError, GibSessionExpiredError } from "./gibErrors";
 export { GibSignService, maskPhone } from "./gibSignService";
 export type { SmsCodeRequest } from "./gibSignService";
 export * from "./documentRange";

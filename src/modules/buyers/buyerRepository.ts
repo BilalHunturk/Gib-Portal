@@ -2,9 +2,9 @@ import { inWriteQueue } from "../../storage/writeQueue";
 import { getDatabase, initDatabase } from "../../storage/database";
 import { InvoiceDraftInput } from "../../models/invoiceDraft";
 import { firmToBuyer } from "../firms/firmBuyer";
-import { initFirmTables, listFirms } from "../firms/firmDb";
+import { firmsByIds, initFirmTables, listFirmNames } from "../firms/firmDb";
 import { firmIdOf } from "../firms/firmRules";
-import { mapInvoiceInputToSavedBuyer, matchesBuyerQuery } from "./buyerMapper";
+import { BuyerNames, mapInvoiceInputToSavedBuyer, matchesBuyerQuery } from "./buyerMapper";
 import { SavedBuyer, SavedInvoiceTemplate } from "./buyer.types";
 
 export { matchesBuyerQuery };
@@ -215,33 +215,55 @@ export async function upsertBuyerFromInvoiceInput(
  * SQLite'ın LIKE operatörü İ/ı/Ş/ş harflerinde duyarsız çalışmadığı için
  * kayıtlar JS tarafında tr-TR ile süzülür. Önce kayıtlı alıcılar, sonra
  * faturalardan aktarılan firmalar gelir; aynı numarada kayıtlı alıcı kalır.
+ *
+ * Her harfte çalıştığı için önce yalnız ad ve numaralar okunur; adres ve son
+ * fatura kalemleri sadece gösterilecek birkaç kayıt için alınır.
  */
 export async function searchBuyers(query: string, limit = 20): Promise<SavedBuyer[]> {
   if (!query || !query.trim()) return [];
-  const all = await sqlAll<SavedBuyer>(
-    `SELECT * FROM buyers ORDER BY lastUsedAt DESC`,
-    []
+  const all = await sqlAll<BuyerNames & { id: string }>(
+    `SELECT id, vknTckn, displayName, aliciUnvan, aliciAdi, aliciSoyadi FROM buyers ORDER BY lastUsedAt DESC`
   );
-  const matches = all.filter((buyer) => matchesBuyerQuery(buyer, query)).map(hydrateBuyer);
-  if (matches.length >= limit) return matches.slice(0, limit);
+  const ids = all.filter((buyer) => matchesBuyerQuery(buyer, query)).slice(0, limit).map((buyer) => buyer.id);
+  const matches = await buyersByIds(ids);
+  if (matches.length >= limit) return matches;
 
   const known = new Set(all.map((buyer) => firmIdOf(buyer.vknTckn, buyer.displayName)));
-  const firms = (await importedFirms())
-    .filter(({ firm }) => !known.has(firm.id))
-    .map(firmToBuyer)
-    .filter((buyer) => matchesBuyerQuery(buyer, query));
-  return [...matches, ...firms].slice(0, limit);
+  const firms = await searchFirms(query, known, limit - matches.length);
+  return [...matches, ...firms];
+}
+
+async function buyersByIds(ids: string[]): Promise<SavedBuyer[]> {
+  if (ids.length === 0) return [];
+  const rows = await sqlAll<SavedBuyer>(`SELECT * FROM buyers WHERE id IN (${ids.map(() => "?").join(", ")})`, ids);
+  return ids
+    .map((id) => rows.find((row) => row.id === id))
+    .filter((row): row is SavedBuyer => Boolean(row))
+    .map(hydrateBuyer);
 }
 
 /** Firmalar okunamazsa kayıtlı alıcı araması yine çalışsın. */
-async function importedFirms() {
+async function searchFirms(query: string, known: Set<string>, limit: number): Promise<SavedBuyer[]> {
   try {
     await initFirmTables();
-    return await listFirms();
+    const ids = (await listFirmNames())
+      .filter((firm) => !known.has(firm.id) && matchesBuyerQuery(firmToBuyer({ firm, addresses: [] }), query))
+      .slice(0, limit)
+      .map((firm) => firm.id);
+    return (await firmsByIds(ids)).map(firmToBuyer);
   } catch (err) {
     console.warn("firmalar okunamadı", err);
     return [];
   }
+}
+
+/** Kayıtlı alıcıların ve faturalardan gelen firmaların adları, en son kullanılan önce. */
+export async function listBuyerNames(): Promise<string[]> {
+  await initDatabase();
+  await initFirmTables();
+  const buyers = await sqlAll<{ displayName: string }>(`SELECT displayName FROM buyers ORDER BY lastUsedAt DESC`);
+  const firms = await listFirmNames();
+  return [...buyers.map((b) => b.displayName), ...firms.map((f) => f.ad)];
 }
 
 export async function getRecentBuyers(limit = 10): Promise<SavedBuyer[]> {

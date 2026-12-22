@@ -5,6 +5,7 @@ import axios from "axios";
 import { GibClient } from "../gibClient";
 import {
   GibApiError,
+  GibConnectionError,
   GibSessionExpiredError,
   extractGibErrorMessage,
   isSessionExpiredMessage,
@@ -122,5 +123,36 @@ describe("GibClient.dispatch", () => {
     ]);
 
     expect(reauthCount).toBe(1);
+  });
+});
+
+describe("GİB'e ulaşılamaması", () => {
+  const send = () => {
+    const client = new GibClient();
+    client.setToken("t");
+    return client.dispatch("CMD", "PAGE", {}, { timeoutMs: 1000 });
+  };
+  afterEach(() => jest.restoreAllMocks());
+
+  it("süre dolunca gelen Network Error'ı internet hatası sanmaz", async () => {
+    const now = jest.spyOn(Date, "now").mockReturnValue(0);
+    post.mockImplementation(async () => {
+      now.mockReturnValue(1000);
+      throw Object.assign(new Error("Network Error"), { code: "ERR_NETWORK" });
+    });
+    await expect(send()).rejects.toThrow("GİB zamanında cevap vermedi");
+  });
+
+  it("hemen gelen Network Error internet hatasıdır", async () => {
+    post.mockRejectedValue(Object.assign(new Error("Network Error"), { code: "ERR_NETWORK" }));
+    await expect(send()).rejects.toThrow("İnternet bağlantınızı kontrol edin");
+  });
+
+  it.each([
+    ["sunucu hatası", () => Promise.reject(Object.assign(new Error("503"), { response: { status: 503 } }))],
+    ["hata sayfası", () => Promise.resolve({ data: "<html>Bakım</html>" })],
+  ])("%s bağlantı hatası sayılır", async (_ad, answer) => {
+    post.mockImplementation(answer);
+    await expect(send()).rejects.toBeInstanceOf(GibConnectionError);
   });
 });

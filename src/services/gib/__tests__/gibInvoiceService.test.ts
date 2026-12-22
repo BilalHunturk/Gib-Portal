@@ -4,7 +4,8 @@ import { GibDocument } from "../../../models/gibDocument";
 import { InvoiceDraftInput } from "../../../models/invoiceDraft";
 import { findNewDraft } from "../draftResolver";
 import { GibClient } from "../gibClient";
-import { GibInvoiceService } from "../gibInvoiceService";
+import { GibConnectionError } from "../gibErrors";
+import { DraftUncertainError, DuplicateInvoiceError, GibInvoiceService } from "../gibInvoiceService";
 
 const input: InvoiceDraftInput = {
   vknTckn: "12345678901",
@@ -125,6 +126,76 @@ describe("GibInvoiceService.createInvoiceDraft", () => {
     const { service } = setup([[]], { data: "Beklenmeyen cevap" });
 
     await expect(service.createInvoiceDraft(input)).rejects.toThrow("Beklenmeyen cevap");
+  });
+});
+
+describe("çift fatura koruması", () => {
+  const slow = () => new GibConnectionError("GİB zamanında cevap vermedi.");
+
+  it("aynı gün aynı alıcıya fatura varsa göndermeden sorar; istenirse oluşturur", async () => {
+    const { service, dispatch } = setup([[doc("a", "12345678901")]]);
+    await expect(service.createInvoiceDraft(input)).rejects.toMatchObject({
+      name: "DuplicateInvoiceError",
+      existing: [{ ettn: "a" }],
+    });
+    expect(dispatch).not.toHaveBeenCalled();
+
+    const again = setup([[doc("a", "12345678901")], [doc("a", "12345678901"), doc("b", "12345678901")]]);
+    const result = await again.service.createInvoiceDraft(input, { allowDuplicate: true });
+    expect(result.document?.ettn).toBe("b");
+  });
+
+  it("silinmiş fatura ve başka alıcı uyarı vermez", async () => {
+    const deleted = { ...doc("a", "12345678901"), onayDurumu: "Silinmiş" };
+    const { service, dispatch } = setup([[deleted, doc("c", "99999999999")]]);
+    await service.createInvoiceDraft(input);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("ortak 11111111111 numarasında ada da bakar", async () => {
+    const anonymous = { ...input, vknTckn: "11111111111" };
+    const other = { ...doc("a", "11111111111"), alici: "Mehmet Kaya" };
+    const same = { ...doc("b", "11111111111"), alici: "AYŞE  YILMAZ" };
+    await expect(setup([[other]]).service.createInvoiceDraft(anonymous)).resolves.toMatchObject({ success: true });
+    await expect(setup([[same]]).service.createInvoiceDraft(anonymous)).rejects.toBeInstanceOf(DuplicateInvoiceError);
+  });
+
+  it("GİB cevap vermese de listede oluşan taslağı bulur, ikinci kez göndermez", async () => {
+    const { service, dispatch } = setup([[], [], [doc("new", "12345678901")]]);
+    dispatch.mockRejectedValue(slow());
+    const result = await service.createInvoiceDraft(input);
+    expect(result.document?.ettn).toBe("new");
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("oluşup oluşmadığı anlaşılamazsa 'oluşmadı' demez", async () => {
+    const { service, dispatch } = setup([[], [], slow()]);
+    dispatch.mockRejectedValue(slow());
+    await expect(service.createInvoiceDraft(input)).rejects.toBeInstanceOf(DraftUncertainError);
+  });
+
+  it("önceki liste yokken eski faturayı yeni oluşan sanmaz", async () => {
+    const { service, dispatch } = setup([new Error("okunamadı"), [doc("eski", "12345678901")]]);
+    dispatch.mockRejectedValue(slow());
+    await expect(service.createInvoiceDraft(input)).rejects.toBeInstanceOf(DraftUncertainError);
+  });
+
+  it("GİB baştan cevap vermiyorsa hiçbir şey göndermez", async () => {
+    const { service, dispatch } = setup([slow()]);
+    await expect(service.createInvoiceDraft(input)).rejects.toThrow("taslak oluşmadı");
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("gönderim sürerken ikincisi başlamaz, bitince başlar", async () => {
+    const { service, dispatch } = setup([[]]);
+    let answer!: (value: unknown) => void;
+    dispatch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)) as any);
+    const first = service.createInvoiceDraft(input);
+    await expect(service.createInvoiceDraft(input)).rejects.toThrow("hâlâ GİB'e gönderiliyor");
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    answer(SUCCESS);
+    await first;
+    await expect(service.createInvoiceDraft(input)).resolves.toMatchObject({ success: true });
   });
 });
 

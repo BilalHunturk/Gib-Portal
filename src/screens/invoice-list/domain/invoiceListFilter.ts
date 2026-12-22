@@ -1,6 +1,7 @@
 import dayjs from "dayjs";
 
 import { GibDocument, isApprovedStatus, isPendingDraftStatus } from "../../../models/gibDocument";
+import { trNormalize } from "../../../utils/trText";
 
 export type StatusFilter = "all" | "draft" | "approved";
 
@@ -8,10 +9,6 @@ const MONTHS = [
   "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
   "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
 ];
-
-function normalize(value: string) {
-  return value.toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
-}
 
 export function matchesStatus(doc: GibDocument, status: StatusFilter) {
   if (status === "all") return true;
@@ -21,11 +18,11 @@ export function matchesStatus(doc: GibDocument, status: StatusFilter) {
 
 /** Alıcı adı, belge no, VKN/TCKN veya ETTN içinde arar. */
 export function matchesQuery(doc: GibDocument, query: string) {
-  const q = normalize(query);
+  const q = trNormalize(query);
   if (!q) return true;
 
   return [doc.alici, doc.belgeNo, doc.aliciVknTckn, doc.ettn].some((field) =>
-    normalize(String(field ?? "")).includes(q)
+    trNormalize(String(field ?? "")).includes(q)
   );
 }
 

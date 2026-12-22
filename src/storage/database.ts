@@ -2,10 +2,29 @@ import * as SQLite from "expo-sqlite";
 
 export const DB_NAME = "gib_app.db";
 let db: any = null;
+let opening: Promise<void> | null = null;
 
-export async function initDatabase(): Promise<void> {
+/** Veritabanını bir kez açıp hazırlar; sonraki çağrılar aynı hazırlığı bekler. */
+export function initDatabase(): Promise<void> {
+  if (!opening) {
+    opening = openAndPrepare().catch((err) => {
+      opening = null;
+      throw err;
+    });
+  }
+  return opening;
+}
+
+async function openAndPrepare(): Promise<void> {
   if (!db) {
-    db = await SQLite.openDatabaseAsync(DB_NAME);
+    const opened = await SQLite.openDatabaseAsync(DB_NAME);
+    try {
+      // Yazmalar okumaları bekletmez ve belirgin biçimde hızlanır.
+      await opened.execAsync("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;");
+    } catch (err) {
+      console.warn("WAL açılamadı", err);
+    }
+    db = opened;
   }
 
   try {
@@ -45,6 +64,7 @@ export async function initDatabase(): Promise<void> {
     }
   } catch (err: any) {
     console.warn("initDatabase error:", err);
+    opening = null; // sonraki çağrı yeniden denesin
   }
 }
 

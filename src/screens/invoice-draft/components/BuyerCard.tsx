@@ -9,6 +9,7 @@ import type { BuyerType } from "../types";
 import type { InvoiceDraftFormController } from "../hooks/useInvoiceDraftForm";
 import { useBuyerMemory } from "../hooks/useBuyerMemory";
 import { styles } from "../styles";
+import { trLower } from "../../../utils/trText";
 
 /** e-Arşivde TCKN'si bilinmeyen nihai tüketiciler için kullanılan değer. */
 const UNKNOWN_TCKN = "11111111111";
@@ -25,7 +26,7 @@ const LOOKUP_MESSAGES: Record<LookupState, string> = {
 };
 
 function sameName(a: string, b: string): boolean {
-  const norm = (s: string) => s.toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
+  const norm = (s: string) => trLower(s).replace(/\s+/g, " ").trim();
   return Boolean(norm(a)) && norm(a) === norm(b);
 }
 
@@ -86,8 +87,8 @@ export function BuyerCard({ form, loading, lookupTaxpayer }: Props) {
             (b) =>
               !(
                 b.vknTckn === form.vknTckn &&
-                b.displayName.toLocaleLowerCase("tr-TR") ===
-                  trimmed.toLocaleLowerCase("tr-TR")
+                trLower(b.displayName) ===
+                  trLower(trimmed)
               )
           );
           setNameSuggestions(filtered);

@@ -1,4 +1,5 @@
 import { useFocusEffect } from "@react-navigation/native";
+import dayjs from "dayjs";
 import * as Crypto from "expo-crypto";
 import React, { useCallback, useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
@@ -11,6 +12,7 @@ import { deletePlanFiles } from "../../modules/plan/planPdf";
 import { Button, colors, spacing } from "../../ui";
 import { ScreenHeader, styles } from "../treatment/common";
 import { TextPromptModal } from "./TextPromptModal";
+import { trLower } from "../../utils/trText";
 
 type Props = { onBack: () => void; onOpenPlan: (planId: string) => void };
 
@@ -40,8 +42,8 @@ export function PlanListScreen({ onBack, onOpenPlan }: Props) {
   );
 
   const visible = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase("tr");
-    return plans.filter((p) => p.musteriAdi.toLocaleLowerCase("tr").includes(q));
+    const q = trLower(query.trim());
+    return plans.filter((p) => trLower(p.musteriAdi).includes(q));
   }, [plans, query]);
 
   async function create(musteriAdi: string) {
@@ -93,7 +95,7 @@ export function PlanListScreen({ onBack, onOpenPlan }: Props) {
         renderItem={({ item }) => (
           <Pressable style={[styles.card, { gap: spacing.xs }]} onPress={() => onOpenPlan(item.id)}>
             <View style={[styles.row, { justifyContent: "space-between" }]}>
-              <Text style={styles.muted}>{new Date(item.updatedAt).toLocaleDateString("tr-TR")}</Text>
+              <Text style={styles.muted}>{dayjs(item.updatedAt).format("DD.MM.YYYY")}</Text>
               <Pressable onPress={() => confirmDelete(item)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Planı sil">
                 <Text style={{ color: colors.danger, fontWeight: "700" }}>Sil</Text>
               </Pressable>

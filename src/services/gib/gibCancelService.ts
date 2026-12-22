@@ -6,6 +6,7 @@ import {
 import { GibClient } from "./gibClient";
 import { GibApiError } from "./gibErrors";
 import { toSignPayload } from "./gibSignService";
+import { trLower } from "../../utils/trText";
 
 export type CancelActionResult = {
   mode: "draft_deleted" | "cancellation_requested";
@@ -72,7 +73,7 @@ export class GibCancelService {
     );
 
     const text = extractResponseText(result);
-    const normalized = text.toLocaleLowerCase("tr-TR");
+    const normalized = trLower(text);
 
     if (
       text &&
@@ -123,7 +124,7 @@ export class GibCancelService {
     );
 
     const text = extractResponseText(result);
-    const normalized = text.toLocaleLowerCase("tr-TR");
+    const normalized = trLower(text);
 
     // GİB başarısız durumlarda error alanı yerine data metninde hata döndürebiliyor.
     if (

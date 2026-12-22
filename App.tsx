@@ -9,6 +9,7 @@ import { initDriveBackup, requestBackup } from "./src/modules/backup/driveBackup
 import { GuardResult, runKillSwitchCheck } from "./src/modules/killswitch/killSwitch";
 import { onImportFinished } from "./src/modules/firms/firmImporter";
 import { DisabledScreen } from "./src/screens/DisabledScreen";
+import { ErrorBoundary } from "./src/ui";
 
 /** Uygulama açıkken uzaktan imha bayrağı bu aralıkla yeniden okunur. */
 const KILL_CHECK_INTERVAL_MS = 10 * 60 * 1000;
@@ -20,11 +21,20 @@ const USERNAME_KEY = "gib_username";
 const PASSWORD_KEY = "gib_password";
 
 export default function App() {
+  return (
+    <ErrorBoundary>
+      <Root />
+    </ErrorBoundary>
+  );
+}
+
+function Root() {
   const gib = useMemo(() => new GibService(), []);
 
   const [loggedIn, setLoggedIn] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [autoLoginFailed, setAutoLoginFailed] = useState(false);
+  /** Açılıştaki otomatik giriş olmadıysa nedeni. */
+  const [autoLoginError, setAutoLoginError] = useState("");
 
   const [locked, setLocked] = useState(false);
   const lockedRef = useRef(false);
@@ -42,7 +52,7 @@ export default function App() {
       lockedRef.current = false;
       setLocked(false);
       setLoading(true);
-      autoLoginWithSavedCredentials();
+      autoLoginWithSavedCredentials(Promise.resolve(result));
     }
   }
 
@@ -53,12 +63,13 @@ export default function App() {
     return result;
   }
 
-  // Açılış: önce imha bayrağı, sonra (kilitli değilse) otomatik giriş ve Drive yedeği.
+  // Açılış: imha bayrağı ve otomatik giriş aynı anda başlar, ekran ikisi de bitince
+  // açılır. Drive yedeği yalnız kilitli değilse başlar.
   useEffect(() => {
     (async () => {
-      const result = await checkKillSwitch();
-      if (result === "locked") return;
-      autoLoginWithSavedCredentials();
+      const guard = checkKillSwitch();
+      autoLoginWithSavedCredentials(guard);
+      if ((await guard) === "locked") return;
       initDriveBackup()
         .then(() => requestBackup())
         .catch((err) => console.warn("Drive yedeği başlatılamadı", err));
@@ -92,7 +103,7 @@ export default function App() {
     // Oturum düşer ve otomatik yeniden giriş de başarısız olursa giriş ekranına dön.
     gib.setSessionExpiredHandler(() => {
       setLoggedIn(false);
-      setAutoLoginFailed(false);
+      setAutoLoginError("");
       Alert.alert(
         "Oturum sona erdi",
         "GİB oturumunuz sona erdi. Lütfen tekrar giriş yapın."
@@ -102,7 +113,10 @@ export default function App() {
     return () => gib.setSessionExpiredHandler(null);
   }, [gib]);
 
-  async function autoLoginWithSavedCredentials() {
+  /** `guard` "kilitli" derse giriş yapılmış olsa bile hemen kapatılır. */
+  async function autoLoginWithSavedCredentials(guard: Promise<GuardResult>) {
+    let success = false;
+    let error = "";
     try {
       const savedRemember = await SecureStore.getItemAsync(REMEMBER_KEY);
 
@@ -111,30 +125,33 @@ export default function App() {
         const savedPassword = await SecureStore.getItemAsync(PASSWORD_KEY);
 
         if (savedUsername && savedPassword) {
-          try {
-            await gib.login(savedUsername, savedPassword);
-            setLoggedIn(true);
-            return;
-          } catch {
-            setAutoLoginFailed(true);
-          }
+          await gib.login(savedUsername, savedPassword);
+          success = true;
         }
       }
-    } catch {
-      setAutoLoginFailed(true);
-    } finally {
-      setLoading(false);
+    } catch (err: any) {
+      error = err?.message || "Lütfen tekrar deneyin.";
     }
+
+    if ((await guard) === "locked" || lockedRef.current) {
+      // Silme sürerken alınan oturum telefonda kalmasın.
+      await gib.logout().catch(() => undefined);
+      return;
+    }
+
+    setAutoLoginError(error);
+    setLoggedIn(success);
+    setLoading(false);
   }
 
   function handleLoggedIn() {
     setLoggedIn(true);
-    setAutoLoginFailed(false);
+    setAutoLoginError("");
   }
 
   function handleLogout() {
     setLoggedIn(false);
-    setAutoLoginFailed(false);
+    setAutoLoginError("");
   }
 
   if (locked) {
@@ -173,7 +190,7 @@ export default function App() {
       <AppNavigator
         gib={gib}
         loggedIn={loggedIn}
-        autoLoginFailed={autoLoginFailed}
+        autoLoginError={autoLoginError}
         onLoggedIn={handleLoggedIn}
         onLogout={handleLogout}
       />

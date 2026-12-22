@@ -1,4 +1,5 @@
-import { getDatabase, initDatabase } from "../../storage/database";
+import { getDatabase } from "../../storage/database";
+import { oncePerDatabase } from "../../storage/tables";
 import { nextFormNumber } from "../treatment/formNumber";
 import type { PlacementPlan } from "./plan.types";
 import { emptyDrawing } from "./planDrawing";
@@ -7,13 +8,12 @@ const NO_PREFIX = "RA-";
 
 /** Yerleşim planları; her plan tam haliyle JSON olarak tutulur. */
 
-export async function initPlanTables(): Promise<void> {
-  await initDatabase();
-  await getDatabase().runAsync(
+export const initPlanTables = oncePerDatabase(async (db) => {
+  await db.runAsync(
     `CREATE TABLE IF NOT EXISTS placement_plans (id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL, updatedAt TEXT NOT NULL)`
   );
-  await getDatabase().runAsync(`CREATE TABLE IF NOT EXISTS plan_numbers (no TEXT PRIMARY KEY NOT NULL)`);
-}
+  await db.runAsync(`CREATE TABLE IF NOT EXISTS plan_numbers (no TEXT PRIMARY KEY NOT NULL)`);
+});
 
 /**
  * Yılın sıradaki belge numarası (RA-YYYY-NNNN). Verilen numaralar ayrı tutulur;

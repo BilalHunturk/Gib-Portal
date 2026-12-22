@@ -7,3 +7,5 @@ export { Badge, EnvBadge } from "./Badge";
 export { useKeyboardInset } from "./useKeyboardInset";
 export { SideMenu } from "./SideMenu";
 export type { SideMenuItem } from "./SideMenu";
+export { useSlowNotice } from "./useSlowNotice";
+export { ErrorBoundary } from "./ErrorBoundary";

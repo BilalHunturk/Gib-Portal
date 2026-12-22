@@ -1,8 +1,20 @@
+import { trLower } from "../../utils/trText";
 /** GİB'in iş kuralı/servis hatası döndürdüğü durumlar. */
 export class GibApiError extends Error {
   constructor(message: string, public readonly raw?: unknown) {
     super(message);
     this.name = "GibApiError";
+  }
+}
+
+/**
+ * GİB'e ulaşılamadı ya da cevap zamanında gelmedi. İstek GİB'e varmış ve
+ * işlenmiş olabilir; fatura oluşturma gibi işlemler bunu "olmadı" saymaz.
+ */
+export class GibConnectionError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GibConnectionError";
   }
 }
 
@@ -66,6 +78,6 @@ const SESSION_EXPIRED_PATTERNS = [
 ];
 
 export function isSessionExpiredMessage(message: string): boolean {
-  const normalized = message.toLocaleLowerCase("tr-TR");
+  const normalized = trLower(message);
   return SESSION_EXPIRED_PATTERNS.some((pattern) => normalized.includes(pattern));
 }

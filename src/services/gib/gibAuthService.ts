@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 import { GibClient, USE_TEST_ENV } from "./gibClient";
+import { GibConnectionError } from "./gibErrors";
 
 const ACTIVE_TOKEN_KEY = USE_TEST_ENV
   ? "gib_active_token_test"
@@ -16,6 +17,11 @@ export class GibAuthService {
     this.client.setReauthenticator(() => this.relogin());
   }
 
+  /** Girişi yapılmış kullanıcı kodu; giriş yoksa boş. */
+  get username(): string {
+    return this.credentials?.username ?? "";
+  }
+
   async login(username: string, password: string) {
     await this.logoutStoredTokenIfExists();
 
@@ -26,6 +32,11 @@ export class GibAuthService {
       sifre2: password,
       parola: password,
     });
+
+    if (typeof data === "string" && data.trim()) {
+      // Yoğunken hata sayfası dönebiliyor; bilgiler yanlış sanılmasın.
+      throw new GibConnectionError("GİB beklenmeyen bir cevap verdi. Biraz sonra tekrar deneyin.");
+    }
 
     if (!data?.token) {
       if (data?.error) {

@@ -13,6 +13,7 @@ import { Button, colors, spacing } from "../../ui";
 import { formatTrMoney } from "../../utils/money";
 import { TextPromptModal } from "../plan/TextPromptModal";
 import { ScreenHeader, styles } from "../treatment/common";
+import { trLower } from "../../utils/trText";
 
 type Props = { onBack: () => void; onOpenOffer: (offerId: string) => void; onOpenText: () => void };
 
@@ -36,8 +37,8 @@ export function OfferListScreen({ onBack, onOpenOffer, onOpenText }: Props) {
   );
 
   const visible = useMemo(() => {
-    const q = query.trim().toLocaleLowerCase("tr");
-    return offers.filter((o) => `${o.musteriAdi} ${o.no ?? ""}`.toLocaleLowerCase("tr").includes(q));
+    const q = trLower(query.trim());
+    return offers.filter((o) => trLower(`${o.musteriAdi} ${o.no ?? ""}`).includes(q));
   }, [offers, query]);
 
   async function create(musteriAdi: string) {

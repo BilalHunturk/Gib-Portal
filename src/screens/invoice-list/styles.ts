@@ -250,6 +250,38 @@ export const styles = StyleSheet.create({
     gap: spacing.sm,
   },
 
+  // Süren iş
+  busyBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    elevation: 6,
+  },
+  busyTextWrap: {
+    flex: 1,
+  },
+  busyText: {
+    color: colors.text,
+    fontWeight: "700",
+  },
+  busySlow: {
+    color: colors.warning,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  busyCancel: {
+    color: colors.primary,
+    fontWeight: "800",
+    paddingVertical: spacing.xs,
+  },
+
   // Yeni fatura butonu
   fabWrap: {
     position: "absolute",

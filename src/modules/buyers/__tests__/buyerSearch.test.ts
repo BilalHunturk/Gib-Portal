@@ -5,7 +5,7 @@ jest.mock("../../../storage/database", () => ({ initDatabase: async () => undefi
 
 import { initFirmTables, saveDetail, saveWeek, updateFirm } from "../../firms/firmDb";
 import type { FirmInvoice } from "../../firms/firm.types";
-import { searchBuyers } from "../buyerRepository";
+import { listBuyerNames, searchBuyers } from "../buyerRepository";
 
 const COLUMNS = `id, vknTckn, type, displayName, aliciUnvan, aliciAdi, aliciSoyadi, vergiDairesi, adres, mahalleSemtIlce, sehir, ulke, tel, eposta, websitesi, useCount, lastUsedAt, createdAt, updatedAt, lastInvoiceJson`;
 const addBuyer = (n: number, ad: string, vkn = String(2000000000 + n)) =>
@@ -61,4 +61,11 @@ it("şahısta ad ve soyad ayrılır; elle düzeltilen ad faturaya da gider", asy
 it("boş arama sonuç vermez", async () => {
   await addBuyer(1, "A");
   expect(await searchBuyers("  ")).toEqual([]);
+});
+
+it("ad önerilerinde kayıtlı alıcılar ve firmalar birlikte gelir", async () => {
+  await addBuyer(1, "Eski");
+  await addBuyer(2, "Yeni");
+  await saveWeek({ start: "2026-10-05", end: "2026-10-11" }, [inv("a", "1234567890", "ABC Gıda")], true);
+  expect(await listBuyerNames()).toEqual(["Yeni", "Eski", "ABC Gıda"]);
 });

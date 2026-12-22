@@ -106,6 +106,22 @@ export function updateDriveMeta(patch: Partial<DriveMeta> | null): Promise<Drive
 
 // ---- Uygulama verisi (firma, ilaçlar, ayarlar, alıcılar, iptal talepleri) ----
 
+/** Veritabanında bir şey yazılınca değişen işaret. */
+export type ChangeMark = {
+  /** Ana bağlantının açılıştan beri değiştirdiği satır sayısı. */
+  own: number;
+  /** Başka bağlantı (firma aktarımının toplu yazması) yazınca değişen sürüm. */
+  others: number;
+};
+
+export async function changeMark(): Promise<ChangeMark> {
+  await ensureBackupTables();
+  const db = getDatabase();
+  const own = (await db.getFirstAsync(`SELECT total_changes() AS n`)) as { n: number };
+  const others = (await db.getFirstAsync(`PRAGMA data_version`)) as { data_version: number };
+  return { own: own.n, others: others.data_version };
+}
+
 async function tableColumns(table: string): Promise<string[]> {
   const cols = (await getDatabase().getAllAsync(`PRAGMA table_info(${table})`)) as Array<{ name?: string }>;
   return cols.map((c) => c.name).filter((n): n is string => Boolean(n));

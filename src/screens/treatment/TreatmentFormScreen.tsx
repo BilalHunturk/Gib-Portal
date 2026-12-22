@@ -28,6 +28,7 @@ import { Button, Field, SegmentedControl, spacing } from "../../ui";
 import { Chip, ScreenHeader, Section, styles } from "./common";
 import { DEFAULT_ONERILER, DEFAULT_ZARARLILAR } from "./FirmProfileScreen";
 import { TimeField } from "./TimeField";
+import { trLower } from "../../utils/trText";
 
 const METHODS: Array<[UygulamaSekli, string]> = [
   ["pulvinizator", "Pulvinizatör"],
@@ -63,7 +64,7 @@ function recentCustomers(forms: TreatmentForm[], limit: number): RecentCustomer[
   const out: RecentCustomer[] = [];
   for (const f of forms) {
     const name = f.musteriAdi.trim();
-    const key = name.toLocaleLowerCase("tr-TR");
+    const key = trLower(name);
     if (!name || seen.has(key)) continue;
     seen.add(key);
     out.push({ musteriAdi: name, uygulamaAdresi: f.uygulamaAdresi });

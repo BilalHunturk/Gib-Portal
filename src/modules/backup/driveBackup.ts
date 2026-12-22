@@ -24,7 +24,9 @@ import {
   type FormBackupState,
 } from "./backupPlan";
 import {
+  ChangeMark,
   DriveMeta,
+  changeMark,
   clearSyncRows,
   deleteSyncRow,
   dumpAppData,
@@ -246,13 +248,21 @@ async function recordError(err: unknown) {
   emit({ ...(meta ? fromMeta(meta) : { lastError: message }), running: false, progress: undefined });
 }
 
+/**
+ * Her şeyin yedekli olduğu görüldüğünde veritabanının değişim işareti. İşaret
+ * aynıysa bütün veriyi yeniden okuyup karşılaştırmaya gerek yoktur.
+ */
+let cleanAt: ChangeMark | null = null;
+
 /** Bekleyen her şeyi yükler. Bağlı değilse hiçbir şey yapmaz. */
 export function runBackup(): Promise<number> {
   return exclusive(async () => {
     const meta = await getDriveMeta();
     if (!meta.email) return 0;
     emit({ running: true, progress: "Kontrol ediliyor…" });
+    cleanAt = null;
     try {
+      const startedAt = await changeMark();
       const drive = api();
       const [forms, sync] = await Promise.all([listForms(), loadSyncRows()]);
       const tasks = pendingTasks(forms, sync);
@@ -266,6 +276,9 @@ export function runBackup(): Promise<number> {
       await uploadAppData(drive, sync);
       const next = await updateDriveMeta({ lastSuccessAt: new Date().toISOString(), lastError: undefined });
       emit({ ...fromMeta(next), running: false, progress: undefined, pendingForms: await countPending() });
+      // Tek değişiklik yukarıdaki "son yedek" kaydıysa bu sırada başka bir şey yazılmamıştır.
+      const endedAt = await changeMark();
+      if (endedAt.own === startedAt.own + 1 && endedAt.others === startedAt.others) cleanAt = endedAt;
       return total;
     } catch (err) {
       await recordError(err);
@@ -277,7 +290,14 @@ export function runBackup(): Promise<number> {
 
 /** Arka planda yedekle; hatayı ekranda durum olarak gösterir, fırlatmaz. */
 export function requestBackup(): void {
-  runBackup().catch((err) => console.warn("Drive yedeği", err?.message ?? err));
+  (async () => {
+    const clean = cleanAt;
+    if (clean) {
+      const now = await changeMark();
+      if (now.own === clean.own && now.others === clean.others) return;
+    }
+    await runBackup();
+  })().catch((err) => console.warn("Drive yedeği", err?.message ?? err));
 }
 
 // ---- Geri yükleme ----

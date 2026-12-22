@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { BackHandler, Platform, ScrollView, ToastAndroid, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 
@@ -51,8 +51,10 @@ type Props = {
   edit?: DraftEditTarget;
   /** Oluşan taslağı düzenlemeye açar. */
   onEditDraft?: (target: DraftEditTarget) => void;
-  /** Düzenlenen taslak GİB'de değişince (kayıt, onay, silme) listeye bildirilir. */
+  /** Taslak GİB'de oluşunca veya değişince (kayıt, onay, silme) listeye bildirilir. */
   onDraftChanged?: (doc: GibDocument) => void;
+  /** Belgesi bulunamayan bir taslak oluşmuş olabilir; liste GİB'den yenilenmeli. */
+  onListOutdated?: () => void;
   /** Taslak GİB'de oluşunca bir kez çağrılır (ilk kalemin birim fiyatıyla). */
   onDraftCreated?: (doc: GibDocument, birimFiyat: string) => void;
   /** Nota eklenen banka bilgilerini düzenleme ekranını açar. */
@@ -67,6 +69,7 @@ export function InvoiceDraftScreen({
   edit,
   onEditDraft,
   onDraftChanged,
+  onListOutdated,
   onDraftCreated,
   onEditBankInfo,
 }: Props) {
@@ -109,6 +112,7 @@ export function InvoiceDraftScreen({
 
   const {
     loading,
+    stageText,
     resultText,
     createdDocument,
     setCreatedDocument,
@@ -122,7 +126,21 @@ export function InvoiceDraftScreen({
     buildInput: () => ({ ...form.buildCurrentInvoiceInput(), bankInfo }),
     totals: form.totals,
     edit,
+    onListOutdated,
   });
+
+  // Gönderim sürerken geri tuşu ekranı kapatmasın: sonuç görülmeden yeniden kesiliyordu.
+  useEffect(() => {
+    if (!loading) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (Platform.OS === "android") {
+        ToastAndroid.show("Fatura GİB'e gönderiliyor, lütfen bekleyin.", ToastAndroid.SHORT);
+      }
+      return true;
+    });
+    return () => sub.remove();
+  }, [loading]);
+
   const { openingEttn, openEdit } = useOpenDraftEdit(gib, onEditDraft);
 
   const {
@@ -145,7 +163,7 @@ export function InvoiceDraftScreen({
   );
 
   useEffect(() => {
-    if (edit && createdDocument) onDraftChanged?.(createdDocument);
+    if (createdDocument) onDraftChanged?.(createdDocument);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createdDocument]);
 
@@ -264,6 +282,7 @@ export function InvoiceDraftScreen({
           totals={form.totals}
           isDraftReady={isDraftReady}
           loading={loading}
+          stageText={stageText}
           isEditing={Boolean(edit)}
           isPdfBusy={isPdfBusy}
           activePdfAction={activePdfAction}

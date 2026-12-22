@@ -3,6 +3,7 @@ import axios from "axios";
 import { USE_TEST_ENV } from "../../config/env";
 import {
   GibApiError,
+  GibConnectionError,
   GibSessionExpiredError,
   extractGibErrorMessage,
   isSessionExpiredMessage,
@@ -13,6 +14,8 @@ export { USE_TEST_ENV };
 export const BASE_URL = USE_TEST_ENV
   ? "https://earsivportaltest.efatura.gov.tr"
   : "https://earsivportal.efatura.gov.tr";
+
+const LOGOUT_TIMEOUT_MS = 8000;
 
 type FormValue = string | number | boolean | null | undefined;
 
@@ -64,15 +67,13 @@ export class GibClient {
     return Boolean(this.token);
   }
 
-  async postAssosLogin(params: Record<string, FormValue>) {
-    return this.postForm("/earsiv-services/assos-login", params, 30000);
+  async postAssosLogin(params: Record<string, FormValue>, timeoutMs = 30000) {
+    return this.postForm("/earsiv-services/assos-login", params, timeoutMs);
   }
 
+  /** Eski oturumu kapatmak girişi ve çıkışı uzun süre bekletmesin. */
   async logoutByToken(token: string) {
-    return this.postAssosLogin({
-      assoscmd: "logout",
-      token,
-    });
+    return this.postAssosLogin({ assoscmd: "logout", token }, LOGOUT_TIMEOUT_MS);
   }
 
   /**
@@ -152,6 +153,13 @@ export class GibClient {
       timeoutMs
     );
 
+    if (!data || typeof data !== "object") {
+      // Yoğunken JSON yerine hata sayfası dönebiliyor; boş liste ya da "olmadı" sayılmamalı.
+      throw new GibConnectionError(
+        "GİB beklenmeyen bir cevap verdi. Sistem yoğun olabilir; biraz sonra tekrar deneyin."
+      );
+    }
+
     const errorMessage = extractGibErrorMessage(data);
 
     if (errorMessage) {
@@ -229,6 +237,7 @@ export class GibClient {
     timeout: number
   ) {
     const url = `${BASE_URL}${path}`;
+    const startedAt = Date.now();
 
     try {
       const response = await axios.post(url, toFormUrlEncoded(params), {
@@ -240,21 +249,30 @@ export class GibClient {
 
       return response.data;
     } catch (error: any) {
+      const isNetworkError =
+        error.message?.includes("Network Error") || error.code === "ERR_NETWORK";
+
       if (
         error.code === "ECONNABORTED" ||
-        error.message?.includes("timeout")
+        error.message?.includes("timeout") ||
+        // React Native süre dolunca da "Network Error" veriyor; geçen süreden anlaşılır.
+        (isNetworkError && Date.now() - startedAt >= timeout * 0.9)
       ) {
-        throw new Error(
-          "Bağlantı zaman aşımına uğradı. İnternet bağlantınızı kontrol edin."
+        throw new GibConnectionError(
+          "GİB zamanında cevap vermedi. Sistem yavaş olabilir; biraz sonra tekrar deneyin."
         );
       }
 
-      if (
-        error.message?.includes("Network Error") ||
-        error.code === "ERR_NETWORK"
-      ) {
-        throw new Error(
-          "İnternet bağlantısı hatası. Lütfen bağlantınızı kontrol edin."
+      if (isNetworkError) {
+        throw new GibConnectionError(
+          "GİB'e bağlanılamadı. İnternet bağlantınızı kontrol edin."
+        );
+      }
+
+      const status = Number(error.response?.status);
+      if (status >= 500) {
+        throw new GibConnectionError(
+          `GİB şu an hizmet veremiyor (${status}). Biraz sonra tekrar deneyin.`
         );
       }
 

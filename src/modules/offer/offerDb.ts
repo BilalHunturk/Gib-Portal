@@ -1,4 +1,5 @@
-import { getDatabase, initDatabase } from "../../storage/database";
+import { getDatabase } from "../../storage/database";
+import { oncePerDatabase } from "../../storage/tables";
 import { nextFormNumber } from "../treatment/formNumber";
 import { getSetting, initTreatmentTables, setSetting } from "../treatment/treatmentDb";
 import type { Offer, OfferText } from "./offer.types";
@@ -9,14 +10,13 @@ import { DEFAULT_OFFER_TEXT } from "./offerRules";
 const NO_PREFIX = "TK-";
 const TEXT_KEY = "teklifMetni";
 
-export async function initOfferTables(): Promise<void> {
-  await initDatabase();
+export const initOfferTables = oncePerDatabase(async (db) => {
   await initTreatmentTables(); // Sabit metin ortak ayarlar tablosunda.
-  await getDatabase().runAsync(
+  await db.runAsync(
     `CREATE TABLE IF NOT EXISTS offers (id TEXT PRIMARY KEY NOT NULL, json TEXT NOT NULL, updatedAt TEXT NOT NULL)`
   );
-  await getDatabase().runAsync(`CREATE TABLE IF NOT EXISTS offer_numbers (no TEXT PRIMARY KEY NOT NULL)`);
-}
+  await db.runAsync(`CREATE TABLE IF NOT EXISTS offer_numbers (no TEXT PRIMARY KEY NOT NULL)`);
+});
 
 /** Yılın sıradaki teklif numarası; teklif silinse de yeniden kullanılmaz. */
 export async function reserveOfferNo(year: number): Promise<string> {

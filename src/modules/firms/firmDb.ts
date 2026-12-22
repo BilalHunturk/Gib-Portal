@@ -255,6 +255,31 @@ export async function listFirms(): Promise<FirmRecord[]> {
   return firms.map((row) => ({ firm: toFirm(row), addresses: byFirm.get(row.id) ?? [] }));
 }
 
+/** Arama için yalnız ad ve numaralar; adres ve fatura kalemleri okunmaz. */
+export async function listFirmNames(): Promise<Firm[]> {
+  const rows = (await getDatabase().getAllAsync(
+    `SELECT id, vknTckn, ad, tur, aliciAdi, aliciSoyadi, elleAlanlar FROM firms
+      WHERE faturaSayisi > 0 ORDER BY sonFatura DESC, ad`
+  )) as FirmRow[];
+  return rows.map(toFirm);
+}
+
+/** Verilen firmalar, istenen sırayla. */
+export async function firmsByIds(ids: string[]): Promise<FirmRecord[]> {
+  if (ids.length === 0) return [];
+  const db = getDatabase();
+  const marks = ids.map(() => "?").join(", ");
+  const firms = (await db.getAllAsync(`SELECT * FROM firms WHERE id IN (${marks})`, ...ids)) as FirmRow[];
+  const addresses = (await db.getAllAsync(
+    `SELECT * FROM firm_addresses WHERE firmId IN (${marks}) ${ADDRESS_ORDER}`,
+    ...ids
+  )) as AddressRow[];
+  return ids
+    .map((id) => firms.find((row) => row.id === id))
+    .filter((row): row is FirmRow => Boolean(row))
+    .map((row) => ({ firm: toFirm(row), addresses: addresses.filter((a) => a.firmId === row.id).map(toAddress) }));
+}
+
 export async function getFirm(id: string): Promise<(FirmRecord & { invoices: FirmInvoice[] }) | null> {
   const db = getDatabase();
   const row = (await db.getFirstAsync(`SELECT * FROM firms WHERE id = ?`, id)) as FirmRow | null;

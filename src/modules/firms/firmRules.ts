@@ -3,6 +3,7 @@ import dayjs from "dayjs";
 import { GibDocument, isApprovedStatus, isCancelledOrDeletedStatus } from "../../models/gibDocument";
 import { parseDocumentDate } from "../../screens/invoice-list/domain/invoiceListDate";
 import type { Firm, FirmInvoice, FirmRecord, ScanWeek } from "./firm.types";
+import { trNormalize } from "../../utils/trText";
 
 const DAY = "YYYY-MM-DD";
 /** Alıcının kimliği yazılmadan kesilen faturalarda kullanılan numara. */
@@ -13,7 +14,7 @@ const REFRESH_DAYS = 35;
 const digits = (value: string) => String(value ?? "").replace(/\D/g, "");
 
 function lowerTr(value: string): string {
-  return String(value ?? "").toLocaleLowerCase("tr-TR").replace(/\s+/g, " ").trim();
+  return trNormalize(value);
 }
 
 /** Arama için: küçük harf, Türkçe harfler sadeleşmiş ("İlkadım" → "ilkadim"). */

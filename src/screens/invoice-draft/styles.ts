@@ -426,6 +426,23 @@ export const styles = StyleSheet.create({
     marginBottom: 2,
   },
 
+  bottomStage: {
+    flex: 1,
+  },
+
+  bottomStageText: {
+    color: "#111",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+
+  bottomSlowText: {
+    color: "#8a5a00",
+    fontSize: 12,
+    fontWeight: "600",
+    marginTop: 2,
+  },
+
   bottomBarTotal: {
     color: "#111",
     fontSize: 18,

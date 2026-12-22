@@ -2,6 +2,7 @@ import React from "react";
 import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useSlowNotice } from "../../../ui";
 import { formatMoney } from "../domain/invoiceDraftCalculations";
 import { styles } from "../styles";
 import type { DraftTotals } from "../types";
@@ -10,6 +11,8 @@ type Props = {
   totals: DraftTotals;
   isDraftReady: boolean;
   loading: boolean;
+  /** Gönderim sürerken tutarın yerinde gösterilen adım. */
+  stageText?: string;
   isEditing?: boolean;
   isPdfBusy: boolean;
   activePdfAction: "open" | "share" | null;
@@ -22,6 +25,7 @@ export function DraftBottomBar({
   totals,
   isDraftReady,
   loading,
+  stageText,
   isEditing = false,
   isPdfBusy,
   activePdfAction,
@@ -32,6 +36,7 @@ export function DraftBottomBar({
   // Android edge-to-edge: uygulama nav bar'ın arkasına da çiziliyor; butonlar
   // sistem çubuğunun üstünde kalsın diye alt boşluğa inset eklenir.
   const insets = useSafeAreaInsets();
+  const slow = useSlowNotice(loading);
 
   return (
     <View
@@ -71,10 +76,19 @@ export function DraftBottomBar({
         </>
       ) : (
         <>
-          <View>
-            <Text style={styles.bottomBarLabel}>Ödenecek Tutar</Text>
-            <Text style={styles.bottomBarTotal}>{formatMoney(totals.genelToplam)} TL</Text>
-          </View>
+          {loading && stageText ? (
+            <View style={styles.bottomStage} accessibilityLiveRegion="polite">
+              <Text style={styles.bottomStageText}>{stageText}</Text>
+              {slow ? (
+                <Text style={styles.bottomSlowText}>GİB yavaş cevap veriyor. Bekleyin, yeniden kesmeyin.</Text>
+              ) : null}
+            </View>
+          ) : (
+            <View>
+              <Text style={styles.bottomBarLabel}>Ödenecek Tutar</Text>
+              <Text style={styles.bottomBarTotal}>{formatMoney(totals.genelToplam)} TL</Text>
+            </View>
+          )}
 
           <Pressable
             style={[styles.bottomCreateButton, loading && styles.disabledButton]}

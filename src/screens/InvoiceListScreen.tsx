@@ -17,14 +17,17 @@ import type { SavedBuyer } from "../modules/buyers/buyer.types";
 import { upsertSavedBuyer } from "../modules/buyers/buyerRepository";
 import { mapGibInvoiceDetailToSavedBuyer } from "../modules/buyers/gibInvoiceMapper";
 import { stopImport } from "../modules/firms/firmImporter";
+import { clearInvoiceListCache } from "../modules/invoiceCache/invoiceListCache";
 import { CancelActionResult, GibService } from "../services/gib";
 import { Button, SegmentedControl, SideMenu, SideMenuItem, colors, spacing } from "../ui";
 import {
+  BusyBar,
   DateRangeFilter,
   EmptyInvoiceList,
   FailedChunksNotice,
   InvoiceCard,
   InvoiceListHeader,
+  ListStatusNotice,
 } from "./invoice-list/components";
 import {
   StatusFilter,
@@ -51,8 +54,10 @@ type Props = {
   onCreateDraft?: () => void;
   onRepeatInvoice?: (buyer: SavedBuyer) => void;
   onEditDraft?: (target: DraftEditTarget) => void;
-  /** Düzenleme ekranında değişen taslak; listede yenisiyle değiştirilir. */
+  /** Fatura ekranında oluşan veya değişen taslak; listeye işlenir. */
   changedDocument?: GibDocument | null;
+  /** Artınca liste GİB'den yenilenir. */
+  listVersion?: number;
   /** Yan menüde "Faturalar"ın altına gelen bölümler. */
   menuSections: SideMenuItem[];
   /** Yan menüde ayrı grupta duran ayar ekranları. */
@@ -66,12 +71,13 @@ export function InvoiceListScreen({
   onRepeatInvoice,
   onEditDraft,
   changedDocument,
+  listVersion = 0,
   menuSections,
   menuSettings,
 }: Props) {
   const insets = useSafeAreaInsets();
   const list = useInvoiceList({ gib });
-  const pdfActions = useInvoiceListPdfActions({ gib, loading: list.loading });
+  const pdfActions = useInvoiceListPdfActions({ gib });
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -93,7 +99,22 @@ export function InvoiceListScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [changedDocument]);
 
-  const { openingEttn, openEdit } = useOpenDraftEdit(gib, onEditDraft);
+  useEffect(() => {
+    if (listVersion > 0) list.loadDocuments();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listVersion]);
+
+  const { openingEttn, openEdit, cancelOpen } = useOpenDraftEdit(gib, onEditDraft);
+  const repeatRequest = useRef(0);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  /** Tek seferde bir iş: yeni dokunuş öncekinden vazgeçer. */
+  function cancelPending() {
+    pdfActions.cancel();
+    cancelOpen();
+    repeatRequest.current += 1;
+    setRepeatingEttn(null);
+  }
 
   // Bu telefondan iptal talebi gönderilen faturalar (GİB hâlâ "Onaylandı" gösterebilir).
   const [cancelRequested, setCancelRequested] = useState<Set<string>>(() => new Set());
@@ -140,18 +161,31 @@ export function InvoiceListScreen({
   }
 
   // Kart geri çağrıları sabit kalır; seçim değişince yalnızca o kart yeniden çizilir.
-  const handlers = useRef({ pdfActions, gib, onRepeatInvoice, openEdit });
-  handlers.current = { pdfActions, gib, onRepeatInvoice, openEdit };
-  const openPdf = useCallback((doc: GibDocument) => handlers.current.pdfActions.openDocumentPdf(doc), []);
-  const sharePdf = useCallback((doc: GibDocument) => handlers.current.pdfActions.shareDocumentPdf(doc), []);
+  const handlers = useRef({ pdfActions, gib, onRepeatInvoice, openEdit, cancelPending });
+  handlers.current = { pdfActions, gib, onRepeatInvoice, openEdit, cancelPending };
+  const openPdf = useCallback((doc: GibDocument) => {
+    handlers.current.cancelPending();
+    void handlers.current.pdfActions.openDocumentPdf(doc);
+  }, []);
+  const sharePdf = useCallback((doc: GibDocument) => {
+    handlers.current.cancelPending();
+    void handlers.current.pdfActions.shareDocumentPdf(doc);
+  }, []);
   const approveOne = useCallback((doc: GibDocument) => setApprovalTargets([doc]), []);
   const cancelOne = useCallback((doc: GibDocument) => setCancelTarget(doc), []);
-  const editOne = useCallback((doc: GibDocument) => void handlers.current.openEdit(doc), []);
+  const editOne = useCallback((doc: GibDocument) => {
+    handlers.current.cancelPending();
+    void handlers.current.openEdit(doc);
+  }, []);
   const repeatOne = useCallback(async (doc: GibDocument) => {
     if (!handlers.current.onRepeatInvoice || !doc.ettn) return;
+    handlers.current.cancelPending();
+    const id = ++repeatRequest.current;
+    const isCurrent = () => id === repeatRequest.current;
     setRepeatingEttn(doc.ettn);
     try {
       const detail = await handlers.current.gib.getInvoiceDetails(doc.ettn);
+      if (!isCurrent()) return;
       if (!detail) {
         Alert.alert("Bilgi Alınamadı", "GİB'den bu faturanın detayları alınamadı.");
         return;
@@ -161,9 +195,9 @@ export function InvoiceListScreen({
       upsertSavedBuyer(buyer).catch((err) => console.warn("repeat buyer cache failed", err));
       handlers.current.onRepeatInvoice(buyer);
     } catch (err: any) {
-      Alert.alert("Hata", err?.message ?? "Fatura detayları alınamadı.");
+      if (isCurrent()) Alert.alert("Bilgi Alınamadı", err?.message ?? "Fatura detayları alınamadı.");
     } finally {
-      setRepeatingEttn(null);
+      if (isCurrent()) setRepeatingEttn(null);
     }
   }, []);
   const toggleOne = useCallback(
@@ -197,6 +231,9 @@ export function InvoiceListScreen({
 
   async function handleLogout() {
     stopImport();
+    cancelPending();
+    setLoggingOut(true);
+    await clearInvoiceListCache().catch((err) => console.warn("saklanan liste silinemedi", err));
     try {
       await gib.logout();
     } catch (err: any) {
@@ -205,6 +242,15 @@ export function InvoiceListScreen({
       onLogout();
     }
   }
+
+  const busyText = loggingOut
+    ? "Çıkış yapılıyor…"
+    : pdfActions.isBusy
+      ? "PDF hazırlanıyor…"
+      : openingEttn || repeatingEttn
+        ? "Fatura bilgileri GİB'den alınıyor…"
+        : null;
+  const busyBar = busyText ? <BusyBar text={busyText} onCancel={loggingOut ? undefined : cancelPending} /> : null;
 
   const listHeader = (
     <View style={{ gap: spacing.md }}>
@@ -218,6 +264,8 @@ export function InvoiceListScreen({
         onRefresh={list.loadDocuments}
         onSelectMonth={list.selectMonth}
       />
+
+      <ListStatusNotice loading={list.loading} cachedAt={list.cachedAt} />
 
       {list.error ? <Text style={styles.error}>{list.error}</Text> : null}
 
@@ -253,7 +301,6 @@ export function InvoiceListScreen({
             <Pressable
               style={styles.selectAll}
               onPress={toggleSelectAllVisible}
-              disabled={list.loading}
               accessibilityRole="button"
             >
               <Text style={styles.selectAllText}>
@@ -277,6 +324,10 @@ export function InvoiceListScreen({
         keyExtractor={(item, index) => item.ettn || item.belgeNo || String(index)}
         contentContainerStyle={styles.listContent}
         keyboardShouldPersistTaps="handled"
+        // Kartlar büyük: ekranın çevresindekiler çizili tutulur, hepsi değil.
+        initialNumToRender={5}
+        maxToRenderPerBatch={5}
+        windowSize={7}
         ListHeaderComponent={listHeader}
         ListEmptyComponent={
           <EmptyInvoiceList
@@ -298,7 +349,6 @@ export function InvoiceListScreen({
               isSharing={state.isSharing}
               isRepeating={repeatingEttn === item.ettn}
               isEditOpening={openingEttn === item.ettn}
-              isBusy={state.isBusy || Boolean(repeatingEttn) || Boolean(openingEttn)}
               onOpenPdf={openPdf}
               onSharePdf={sharePdf}
               onApprove={approveOne}
@@ -313,28 +363,30 @@ export function InvoiceListScreen({
       />
 
       {selection.length > 0 ? (
-        <View style={[styles.fabWrap, styles.bulkBar, { bottom: insets.bottom + spacing.lg }]}>
-          <Button
-            title="Vazgeç"
-            variant="secondary"
-            onPress={() => setSelectedIds(new Set())}
-            disabled={list.loading}
-          />
-          <Button
-            title={`Seçilenleri onayla (${selection.length})`}
-            variant="success"
-            onPress={() => setApprovalTargets(selection)}
-            disabled={list.loading || pdfActions.isBusy}
-            flex
-            style={styles.fab}
-          />
+        <View style={[styles.fabWrap, { bottom: insets.bottom + spacing.lg }]}>
+          {busyBar}
+          <View style={styles.bulkBar}>
+            <Button title="Vazgeç" variant="secondary" onPress={() => setSelectedIds(new Set())} />
+            <Button
+              title={`Seçilenleri onayla (${selection.length})`}
+              variant="success"
+              onPress={() => setApprovalTargets(selection)}
+              disabled={list.loading || loggingOut}
+              flex
+              style={styles.fab}
+            />
+          </View>
         </View>
       ) : onCreateDraft ? (
         <View style={[styles.fabWrap, { bottom: insets.bottom + spacing.lg }]}>
+          {busyBar}
           <Button
             title="+ Yeni fatura"
-            onPress={onCreateDraft}
-            disabled={pdfActions.isBusy}
+            onPress={() => {
+              cancelPending();
+              onCreateDraft();
+            }}
+            disabled={loggingOut}
             style={styles.fab}
           />
         </View>
@@ -350,7 +402,7 @@ export function InvoiceListScreen({
         footer={{
           label: "Çıkış",
           onPress: handleLogout,
-          disabled: list.loading || pdfActions.isBusy,
+          disabled: loggingOut,
         }}
       />
 

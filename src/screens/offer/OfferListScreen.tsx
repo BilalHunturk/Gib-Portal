@@ -3,6 +3,7 @@ import React, { useCallback, useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { requestBackup } from "../../modules/backup/driveBackup";
 import { knownCustomers } from "../../modules/customers/knownCustomers";
 import { startOffer } from "../../modules/offer/newOffer";
 import type { Offer } from "../../modules/offer/offer.types";
@@ -27,6 +28,7 @@ export function OfferListScreen({ onBack, onOpenOffer, onOpenText }: Props) {
   const load = useCallback(async () => {
     await initOfferTables();
     setOffers(await listOffers());
+    requestBackup(); // düzenlemeden dönüşte de buradan geçilir
     setCustomers(await knownCustomers().catch(() => []));
   }, []);
 

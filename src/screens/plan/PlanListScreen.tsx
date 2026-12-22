@@ -5,6 +5,7 @@ import React, { useCallback, useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { requestBackup } from "../../modules/backup/driveBackup";
 import { knownCustomers } from "../../modules/customers/knownCustomers";
 import { EQUIPMENT, PlacementPlan } from "../../modules/plan/plan.types";
 import { createPlan, deletePlan, initPlanTables, listPlans, savePlan } from "../../modules/plan/planDb";
@@ -32,6 +33,7 @@ export function PlanListScreen({ onBack, onOpenPlan }: Props) {
   const load = useCallback(async () => {
     await initPlanTables();
     setPlans(await listPlans());
+    requestBackup(); // düzenlemeden dönüşte de buradan geçilir
     setCustomers(await knownCustomers().catch(() => []));
   }, []);
 

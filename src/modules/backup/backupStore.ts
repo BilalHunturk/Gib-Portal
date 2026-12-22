@@ -1,8 +1,10 @@
 import { getDatabase, initDatabase } from "../../storage/database";
 import { listCancelRequestEttns } from "../cancel/cancelRequestStore";
 import { initFirmTables, mergeManualEdits } from "../firms/firmDb";
+import { initOfferTables } from "../offer/offerDb";
+import { initPlanTables } from "../plan/planDb";
 import { initTreatmentTables } from "../treatment/treatmentDb";
-import { APP_DATA_TABLES, AppDataFile, SyncRow, mergeDeletedNumbers } from "./backupPlan";
+import { APP_DATA_TABLES, AppDataFile, DOCUMENT_TABLES, SyncRow, mergeDeletedNumbers } from "./backupPlan";
 
 /**
  * Drive yedeğinin telefondaki kayıtları: hangi dosya hangi sürümle yüklendi
@@ -30,6 +32,8 @@ export function ensureBackupTables(): Promise<void> {
       await initTreatmentTables();
       await listCancelRequestEttns(); // cancel_requests tablosunu oluşturur
       await initFirmTables();
+      await initPlanTables();
+      await initOfferTables();
       const db = getDatabase();
       await db.runAsync(
         `CREATE TABLE IF NOT EXISTS drive_sync (key TEXT PRIMARY KEY NOT NULL, fileId TEXT NOT NULL, version TEXT NOT NULL, syncedAt TEXT NOT NULL)`
@@ -139,24 +143,32 @@ export async function dumpAppData(): Promise<AppDataFile["tables"]> {
 }
 
 /**
- * Yedekteki satırları ekler; telefonda zaten olan kayıtlar değişmez.
- * Silinen form numaraları iki taraftan birleştirilir; firmalarda elle yazılanlar korunur.
+ * Yedekteki satırları ekler; telefonda zaten olan kayıtlar değişmez (teklif ve risk
+ * analizinde yenisi kalır). Silinen form numaraları iki taraftan birleştirilir;
+ * firmalarda elle yazılanlar korunur. Alınan teklif ve risk analizi sayısını döner.
  */
-export async function restoreAppData(data: AppDataFile): Promise<void> {
+export async function restoreAppData(data: AppDataFile): Promise<number> {
   await ensureBackupTables();
   const db = getDatabase();
+  let documents = 0;
   for (const table of APP_DATA_TABLES) {
     const rows = data.tables[table];
     if (!Array.isArray(rows) || rows.length === 0) continue;
     const known = new Set(await tableColumns(table));
+    const isDocument = DOCUMENT_TABLES.includes(table);
     for (const row of rows) {
       if (table === "app_settings" && row.key === DELETED_NUMBERS_KEY) continue;
       const cols = Object.keys(row).filter((c) => known.has(c));
       if (cols.length === 0) continue;
-      await db.runAsync(
-        `INSERT OR IGNORE INTO ${table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`,
+      const values = `INTO ${table} (${cols.join(", ")}) VALUES (${cols.map(() => "?").join(", ")})`;
+      const result = await db.runAsync(
+        isDocument
+          ? `INSERT ${values} ON CONFLICT(id) DO UPDATE SET json = excluded.json, updatedAt = excluded.updatedAt
+               WHERE excluded.updatedAt > ${table}.updatedAt`
+          : `INSERT OR IGNORE ${values}`,
         ...cols.map((c) => (row[c] === undefined ? null : row[c]))
       );
+      if (isDocument) documents += Number(result.changes);
     }
   }
 
@@ -176,6 +188,7 @@ export async function restoreAppData(data: AppDataFile): Promise<void> {
       console.warn("silinen form numaraları birleştirilemedi", err);
     }
   }
+  return documents;
 }
 
 export async function readDeletedNumbers(): Promise<string[]> {

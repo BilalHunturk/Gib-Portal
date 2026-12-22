@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   BackupStatus,
+  RestoreResult,
   connectDrive,
   disconnectDrive,
   getBackupStatus,
@@ -26,10 +27,15 @@ function formatDateTime(iso?: string): string {
   return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
-function restoreMessage(r: { found: boolean; added: number; updated: number }): string {
+function restoreMessage(r: RestoreResult): string {
   if (!r.found) return "Drive'da önceki bir yedek bulunamadı.";
-  if (r.added === 0 && r.updated === 0) return "Drive'daki yedek telefondakiyle aynı; eklenecek form yok.";
-  return `Drive'dan ${r.added} form eklendi${r.updated ? `, ${r.updated} form güncellendi` : ""}.`;
+  const parts = [
+    r.added ? `${r.added} form eklendi` : "",
+    r.updated ? `${r.updated} form güncellendi` : "",
+    r.documents ? `${r.documents} teklif/risk analizi geldi` : "",
+  ].filter(Boolean);
+  if (!parts.length) return "Drive'daki yedek telefondakiyle aynı; eklenecek kayıt yok.";
+  return `Drive'dan ${parts.join(", ")}.`;
 }
 
 export function DriveBackupScreen({ onBack }: Props) {
@@ -57,7 +63,7 @@ export function DriveBackupScreen({ onBack }: Props) {
       // Önce Drive'daki yedek telefona birleşir (yeni telefon), sonra telefondakiler yüklenir.
       const restored = await reconcile();
       await runBackup();
-      if (restored.found && (restored.added || restored.updated)) {
+      if (restored.found && (restored.added || restored.updated || restored.documents)) {
         Alert.alert("Drive bağlandı", restoreMessage(restored));
       }
     } catch (err: any) {
@@ -72,7 +78,7 @@ export function DriveBackupScreen({ onBack }: Props) {
   async function handleBackupNow() {
     try {
       const count = await runBackup();
-      Alert.alert("Yedekleme tamam", count ? `${count} form Drive'a yüklendi.` : "Tüm formlar zaten Drive'da.");
+      Alert.alert("Yedekleme tamam", count ? `${count} form Drive'a yüklendi.` : "Bütün kayıtlar Drive'da.");
     } catch (err: any) {
       Alert.alert("Yedeklenemedi", err?.message ?? String(err));
     }
@@ -103,7 +109,7 @@ export function DriveBackupScreen({ onBack }: Props) {
   function handleDisconnect() {
     Alert.alert(
       "Bağlantıyı kes",
-      "Yeni formlar artık Drive'a yüklenmez. Drive'a önceden yüklenmiş dosyalar silinmez.",
+      "Yeni kayıtlar artık Drive'a yüklenmez. Drive'a önceden yüklenmiş dosyalar silinmez.",
       [
         { text: "Vazgeç", style: "cancel" },
         {
@@ -119,7 +125,7 @@ export function DriveBackupScreen({ onBack }: Props) {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
-      <ScreenHeader title="Drive Yedeği" subtitle="Ek-1 formları Google Drive'da" onBack={onBack} />
+      <ScreenHeader title="Drive Yedeği" subtitle="Kayıtlarınız Google Drive'da" onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.card}>
           <Text style={styles.cardTitle}>Google hesabı</Text>
@@ -128,6 +134,7 @@ export function DriveBackupScreen({ onBack }: Props) {
               <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }}>{status.email}</Text>
               <Text style={styles.muted}>
                 İmzalanan her form PDF'i ve verisiyle birlikte Drive'daki "{ROOT_FOLDER}" klasörüne kendiliğinden yüklenir.
+                Risk analizleri, teklifler, alıcılar ve ayarlar da yedeklenir.
               </Text>
               <Button title="Bağlantıyı kes" variant="ghost" size="sm" onPress={handleDisconnect} disabled={busy} />
             </>
@@ -135,7 +142,8 @@ export function DriveBackupScreen({ onBack }: Props) {
             <>
               <Text style={styles.muted}>
                 Bağlanınca imzalı Ek-1 formları Drive'da "{ROOT_FOLDER} / Yıl / Ay" klasörlerinde PDF olarak durur.
-                Telefon değişirse aynı hesapla bağlanıp formlar geri yüklenebilir.
+                Risk analizleri, teklifler, alıcılar ve ayarlar da yedeklenir. Telefon değişirse aynı hesapla bağlanıp
+                hepsi geri yüklenebilir.
               </Text>
               <Text style={styles.muted}>
                 Uygulama Drive'da yalnızca kendi oluşturduğu dosyaları görebilir.

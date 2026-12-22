@@ -1,6 +1,8 @@
 import * as Crypto from "expo-crypto";
 import * as FileSystem from "expo-file-system/legacy";
 
+import { listPlans } from "../plan/planDb";
+import { planPdfUri } from "../plan/planPdf";
 import { ensureFormPdf, treatmentPdfName } from "../treatment/formPdf";
 import { getFirmProfile, getForm, listForms, saveForm } from "../treatment/treatmentDb";
 import type { TreatmentForm } from "../treatment/treatment.types";
@@ -17,6 +19,7 @@ import {
   parseFormBackup,
   pdfFolderPath,
   pdfVersion,
+  planPdfFolderPath,
   pendingTasks,
   restoreDecision,
   serializeFormBackup,
@@ -41,9 +44,9 @@ import { DriveApi, DriveError, createDriveApi } from "./driveApi";
 import { connectGoogle, disconnectGoogle, getDriveToken, invalidateDriveToken } from "./driveAuth";
 
 /**
- * Ek-1 formlarının Google Drive yedeği.
- * - runBackup: imzalı formların PDF'ini ve verisini, değişmişse uygulama
- *   verisini yükler. Sık çağrılır; yüklenecek bir şey yoksa ağa çıkmaz.
+ * Ek-1 formlarının, risk analizlerinin ve tekliflerin Google Drive yedeği.
+ * - runBackup: imzalı formların PDF'ini ve verisini, risk analizi PDF'lerini,
+ *   değişmişse uygulama verisini (teklifler ve risk analizleri dahil) yükler. Sık çağrılır; yüklenecek bir şey yoksa ağa çıkmaz.
  * - reconcile: Drive'daki yedeği telefona birleştirir (geri yükleme). Bağlanınca
  *   ve "Drive'dan geri yükle" ile çalışır; telefondaki daha yeni kayıtları ezmez.
  */
@@ -230,6 +233,50 @@ async function uploadForm(drive: DriveApi, sync: Map<string, SyncRow>, task: { k
   await rememberSync(sync, key, fileId, task.version);
 }
 
+const fileExists = async (uri: string) => (await FileSystem.getInfoAsync(uri)).exists;
+
+/** Risk analizi PDF'leri üretildikten sonra değişmez; her biri bir kez yüklenir. */
+async function uploadPlanPdfs(drive: DriveApi, sync: Map<string, SyncRow>) {
+  for (const plan of await listPlans()) {
+    for (const pdf of plan.pdfs ?? []) {
+      const key = syncKey.planPdf(pdf.id);
+      if (sync.get(key)?.version === pdf.hash) continue;
+      const uri = planPdfUri(plan.id, pdf);
+      if (!(await fileExists(uri))) continue; // telefonda dosyası yoksa yüklenecek bir şey yok
+      const fileId = await putFile(drive, sync, key, planPdfFolderPath(), pdf.dosya, "application/pdf", (id) =>
+        drive.uploadLocalFile(id, uri, "application/pdf")
+      );
+      await rememberSync(sync, key, fileId, pdf.hash);
+    }
+  }
+}
+
+/** Geri gelen risk analizlerinin telefonda olmayan PDF'lerini indirir. */
+async function restorePlanPdfs(drive: DriveApi, sync: Map<string, SyncRow>, root: string) {
+  const path = planPdfFolderPath();
+  const folder = await drive.findFolder(path[path.length - 1], root);
+  if (!folder) return;
+  await rememberSync(sync, syncKey.folder(path), folder, "");
+  const files = new Map((await drive.listChildren(folder)).map((f) => [f.name, f.id]));
+  for (const plan of await listPlans()) {
+    for (const pdf of plan.pdfs ?? []) {
+      const fileId = files.get(pdf.dosya);
+      if (!fileId) continue;
+      const uri = planPdfUri(plan.id, pdf);
+      try {
+        if (!(await fileExists(uri))) {
+          await FileSystem.makeDirectoryAsync(uri.slice(0, uri.lastIndexOf("/")), { intermediates: true });
+          await drive.downloadToFile(fileId, uri);
+        }
+        await rememberSync(sync, syncKey.planPdf(pdf.id), fileId, pdf.hash);
+      } catch (err) {
+        await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => undefined);
+        console.warn("risk analizi PDF'i indirilemedi", err);
+      }
+    }
+  }
+}
+
 async function uploadAppData(drive: DriveApi, sync: Map<string, SyncRow>) {
   const tables = await dumpAppData();
   const body = JSON.stringify(tables);
@@ -273,6 +320,7 @@ export function runBackup(): Promise<number> {
         await uploadForm(drive, sync, task);
         if (task.kind === "data") done.add(task.formId);
       }
+      await uploadPlanPdfs(drive, sync);
       await uploadAppData(drive, sync);
       const next = await updateDriveMeta({ lastSuccessAt: new Date().toISOString(), lastError: undefined });
       emit({ ...fromMeta(next), running: false, progress: undefined, pendingForms: await countPending() });
@@ -302,7 +350,8 @@ export function requestBackup(): void {
 
 // ---- Geri yükleme ----
 
-export type RestoreResult = { found: boolean; added: number; updated: number };
+/** `documents`: gelen teklif ve risk analizi sayısı; diğerleri Ek-1 formu. */
+export type RestoreResult = { found: boolean; added: number; updated: number; documents: number };
 
 async function downloadPdf(drive: DriveApi, fileId: string, form: TreatmentForm): Promise<string | undefined> {
   const dir = `${FileSystem.documentDirectory}treatment/`;
@@ -332,20 +381,22 @@ export function reconcile(): Promise<RestoreResult> {
       const dataFolder = root ? await drive.findFolder(DATA_FOLDER, root) : null;
       if (!root || !dataFolder) {
         emit({ running: false, progress: undefined });
-        return { found: false, added: 0, updated: 0 };
+        return { found: false, added: 0, updated: 0, documents: 0 };
       }
       await rememberSync(sync, syncKey.folder([ROOT_FOLDER]), root, "");
       await rememberSync(sync, syncKey.folder(dataFolderPath()), dataFolder, "");
 
       const files = await drive.listChildren(dataFolder);
 
+      let documents = 0;
       const appFile = files.find((f) => f.name === APP_DATA_FILE);
       if (appFile) {
         const app = parseAppData(await drive.downloadText(appFile.id));
-        if (app) await restoreAppData(app);
+        if (app) documents = await restoreAppData(app);
         // Birleşen veri aynı dosyaya tekrar yüklensin.
         await rememberSync(sync, syncKey.appData, appFile.id, "");
       }
+      await restorePlanPdfs(drive, sync, root);
 
       const deleted = new Set(await readDeletedNumbers());
       const local = new Map((await listForms()).map((f) => [f.id, f]));
@@ -380,7 +431,7 @@ export function reconcile(): Promise<RestoreResult> {
       }
 
       emit({ running: false, progress: undefined, pendingForms: await countPending() });
-      return { found: true, added, updated };
+      return { found: true, added, updated, documents };
     } catch (err) {
       await recordError(err);
       throw err;

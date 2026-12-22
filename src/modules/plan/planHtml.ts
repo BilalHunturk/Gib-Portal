@@ -3,8 +3,9 @@ import type { FirmProfile } from "../treatment/treatment.types";
 import { EQUIPMENT, EquipmentType, PlacementPlan, PlanBelge, PlanDrawing, PlanPdfKind, equipmentCode, equipmentInfo } from "./plan.types";
 import { nextReviewDate, validYetkili } from "./planDocument";
 import { LEVEL_LABEL, RiskLevel, ZoneView, equipmentCounts, onlemText, programOf, riskOf, sentence, siklikInfo, zoneViews } from "./planRisk";
-import { EQUIPMENT_ICON, doorArrow, drawingBounds, iconTransform, labelLines } from "./planShapes";
+import { EQUIPMENT_ICON, doorArrow, drawingBounds, iconTransform } from "./planShapes";
 import { Point, pointOnWall, wallEnds } from "./planSnap";
+import { placeTexts } from "./planTexts";
 
 /** Risk analizi ve kroki sayfalarının yatay A4 HTML'i. */
 
@@ -40,9 +41,13 @@ export function drawingSvg(d: PlanDrawing): string {
     (BOX.width - BOX.pad * 2) / Math.max(1, b.maxX - b.minX),
     (BOX.height - BOX.pad * 2) / Math.max(1, b.maxY - b.minY)
   );
-  const at = (p: Point): Point => ({
-    x: BOX.width / 2 + (p.x - (b.minX + b.maxX) / 2) * scale,
-    y: BOX.height / 2 + (p.y - (b.minY + b.maxY) / 2) * scale,
+  const shift = {
+    x: BOX.width / 2 - ((b.minX + b.maxX) / 2) * scale,
+    y: BOX.height / 2 - ((b.minY + b.maxY) / 2) * scale,
+  };
+  const at = (p: Point): Point => ({ x: p.x * scale + shift.x, y: p.y * scale + shift.y });
+  const texts = placeTexts(d, scale, { font: 14, lineHeight: 16, symbolR: SYMBOL_R, doorK: 1 }, {
+    bounds: { x0: -shift.x, y0: -shift.y, x1: BOX.width - shift.x, y1: BOX.height - shift.y },
   });
   const walls = d.walls.map((w) => {
     const [p, q] = wallEnds(d, w.id).map(at);
@@ -54,18 +59,18 @@ export function drawingSvg(d: PlanDrawing): string {
     return `<polygon points="${arrow}" fill="#0aa34f"/>`;
   });
   const labels = d.labels.map((l) => {
-    const p = at(l);
-    const lines = labelLines(d, l, 14 / scale);
+    const { x, y: middle, lines } = texts.labels[l.id];
     return lines
       .map((line, i) => {
-        const y = p.y + 5 + (i - (lines.length - 1) / 2) * 16;
-        return `<text x="${n(p.x)}" y="${n(y)}" font-size="14" font-weight="600" text-anchor="middle">${e(line)}</text>`;
+        const y = middle + shift.y + 5 + (i - (lines.length - 1) / 2) * 16;
+        return `<text x="${n(x + shift.x)}" y="${n(y)}" font-size="14" font-weight="600" text-anchor="middle">${e(line)}</text>`;
       })
       .join("");
   });
   const equipment = d.equipment.map((item) => {
     const p = at(item);
-    return `${symbol(item.type, p.x, p.y, SYMBOL_R)}<text x="${n(p.x + SYMBOL_R + 4)}" y="${n(p.y + 5)}" font-size="14" font-weight="700">${equipmentCode(item)}</text>`;
+    const code = texts.codes[item.id];
+    return `${symbol(item.type, p.x, p.y, SYMBOL_R)}<text x="${n(code.x + shift.x)}" y="${n(code.y + shift.y + 5)}" font-size="14" font-weight="700" text-anchor="${code.anchor}">${equipmentCode(item)}</text>`;
   });
   const content = [...walls, ...doors, ...labels, ...equipment].join("");
   return `<svg class="plan" viewBox="0 0 ${BOX.width} ${BOX.height}" preserveAspectRatio="xMidYMid meet">${content}</svg>`;

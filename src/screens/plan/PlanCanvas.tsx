@@ -4,8 +4,9 @@ import Svg, { Circle, G, Line, Polygon, Text as SvgText } from "react-native-svg
 
 import { PlanDrawing, equipmentCode } from "../../modules/plan/plan.types";
 import { ItemRef, hitTest, nodePosition, pointOnWall, wallEnds } from "../../modules/plan/planDrawing";
-import { doorArrow, drawingBounds, labelLines } from "../../modules/plan/planShapes";
+import { doorArrow, drawingBounds } from "../../modules/plan/planShapes";
 import { GRID, Point } from "../../modules/plan/planSnap";
+import { placeTexts } from "../../modules/plan/planTexts";
 import { Button, colors } from "../../ui";
 import { EquipmentSymbol } from "./EquipmentSymbol";
 
@@ -207,6 +208,13 @@ export function PlanCanvas(props: Props) {
   // İşaret ve yazılar uzaklaşınca okunur kalır, yakınlaşınca ekranı kaplamaz.
   const k = Math.min(1.6, Math.max(0.75, view.scale));
   const isActive = (kind: ItemRef["kind"], id: string) => active?.kind === kind && active.id === id;
+  const heldLabel = active?.kind === "label" ? active.id : undefined;
+  // Kaydırma yerleşimi değiştirmez; yalnız çizim ya da ölçek değişince hesaplanır.
+  const texts = useMemo(
+    () =>
+      placeTexts(drawing, view.scale, { font: 13 * k, lineHeight: 15 * k, symbolR: 13 * k, doorK: k }, { heldLabel }),
+    [drawing, view.scale, k, heldLabel]
+  );
   const chainIds = drawing.chain.map((c) => c.node);
 
   return (
@@ -263,13 +271,12 @@ export function PlanCanvas(props: Props) {
                 : null}
 
               {drawing.labels.map((l) => {
-                const p = toScreen(l);
-                const lines = labelLines(drawing, l, (13 * k) / view.scale);
+                const { x, y, lines } = texts.labels[l.id];
                 return lines.map((line, i) => (
                   <SvgText
                     key={`${l.id}-${i}`}
-                    x={p.x}
-                    y={p.y + 5 * k + (i - (lines.length - 1) / 2) * 15 * k}
+                    x={x + view.tx}
+                    y={y + view.ty + 5 * k + (i - (lines.length - 1) / 2) * 15 * k}
                     fontSize={13 * k * (isActive("label", l.id) ? 1.3 : 1)}
                     fontWeight="600"
                     fill="#222"
@@ -282,11 +289,19 @@ export function PlanCanvas(props: Props) {
 
               {drawing.equipment.map((e) => {
                 const p = toScreen(e);
+                const code = texts.codes[e.id];
                 const r = 13 * k * (isActive("equipment", e.id) ? 1.5 : 1);
                 return (
                   <G key={e.id}>
                     <EquipmentSymbol type={e.type} x={p.x} y={p.y} r={r} />
-                    <SvgText x={p.x + r + 4} y={p.y + 5 * k} fontSize={13 * k} fontWeight="800" fill="#111">
+                    <SvgText
+                      x={code.x + view.tx}
+                      y={code.y + view.ty + 5 * k}
+                      fontSize={13 * k}
+                      fontWeight="800"
+                      fill="#111"
+                      textAnchor={code.anchor}
+                    >
                       {equipmentCode(e)}
                     </SvgText>
                   </G>

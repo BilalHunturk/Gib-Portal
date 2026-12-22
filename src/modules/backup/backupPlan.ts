@@ -28,6 +28,11 @@ export function dataFolderPath(): string[] {
   return [ROOT_FOLDER, DATA_FOLDER];
 }
 
+/** Risk analizi ve kroki PDF'leri; dosya adında belge no, müşteri ve tarih var. */
+export function planPdfFolderPath(): string[] {
+  return [ROOT_FOLDER, "Risk Analizleri"];
+}
+
 export function formDataFileName(formId: string): string {
   return `form-${formId}.json`;
 }
@@ -41,6 +46,7 @@ export function formIdFromDataFileName(name: string): string | null {
 export const syncKey = {
   pdf: (formId: string) => `pdf:${formId}`,
   data: (formId: string) => `data:${formId}`,
+  planPdf: (pdfId: string) => `plan-pdf:${pdfId}`,
   appData: "app-data",
   folder: (path: string[]) => `folder:${path.join("/")}`,
 };
@@ -121,8 +127,9 @@ export function parseFormBackup(text: string): FormBackupFile | null {
 
 /**
  * Uygulama verisi: firma profili, ilaç kataloğu, ayarlar, kayıtlı alıcılar, iptal
- * talepleri, müşteri firmalar ve adresleri. Firmaların fatura özetleri yedeklenmez;
- * yeni telefonda GİB'den yeniden taranır.
+ * talepleri, müşteri firmalar ve adresleri, risk analizleri ve teklifler (verilen
+ * numaralarıyla). Firmaların fatura özetleri yedeklenmez; yeni telefonda GİB'den
+ * yeniden taranır.
  */
 export const APP_DATA_TABLES = [
   "firm_profile",
@@ -132,8 +139,15 @@ export const APP_DATA_TABLES = [
   "cancel_requests",
   "firms",
   "firm_addresses",
+  "placement_plans",
+  "plan_numbers",
+  "offers",
+  "offer_numbers",
 ] as const;
 export type AppDataTable = (typeof APP_DATA_TABLES)[number];
+
+/** Bu tablolarda iki tarafta da olan kaydın yenisi kalır (id, json, updatedAt). */
+export const DOCUMENT_TABLES: readonly AppDataTable[] = ["placement_plans", "offers"];
 export type AppDataFile = { v: 1; savedAt: string; tables: Partial<Record<AppDataTable, Record<string, unknown>[]>> };
 
 export function parseAppData(text: string): AppDataFile | null {

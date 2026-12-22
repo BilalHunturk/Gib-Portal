@@ -34,6 +34,8 @@ import {
 } from "./invoice-draft/components";
 import { useCreatedDraftPdf } from "./invoice-draft/hooks/useCreatedDraftPdf";
 import { useInvoiceDraftCreation } from "./invoice-draft/hooks/useInvoiceDraftCreation";
+import { useOpenDraftEdit } from "./invoice-draft/hooks/useOpenDraftEdit";
+import { DraftEditTarget, formFromDetail } from "./invoice-draft/domain/draftEdit";
 import { useInvoiceDraftForm } from "./invoice-draft/hooks/useInvoiceDraftForm";
 import { styles } from "./invoice-draft/styles";
 import { useKeyboardInset } from "../ui";
@@ -45,6 +47,12 @@ type Props = {
   prefill?: InvoicePrefill;
   /** Geçmiş bir faturadan "Tekrar Kes" ile gelindiyse alıcı ve kalemler hazır gelir. */
   repeatBuyer?: SavedBuyer;
+  /** Doluysa yeni fatura yazılmaz, bu taslak düzenlenir. */
+  edit?: DraftEditTarget;
+  /** Oluşan taslağı düzenlemeye açar. */
+  onEditDraft?: (target: DraftEditTarget) => void;
+  /** Düzenlenen taslak GİB'de değişince (kayıt, onay, silme) listeye bildirilir. */
+  onDraftChanged?: (doc: GibDocument) => void;
   /** Taslak GİB'de oluşunca bir kez çağrılır (ilk kalemin birim fiyatıyla). */
   onDraftCreated?: (doc: GibDocument, birimFiyat: string) => void;
   /** Nota eklenen banka bilgilerini düzenleme ekranını açar. */
@@ -56,6 +64,9 @@ export function InvoiceDraftScreen({
   onBack,
   prefill,
   repeatBuyer,
+  edit,
+  onEditDraft,
+  onDraftChanged,
   onDraftCreated,
   onEditBankInfo,
 }: Props) {
@@ -81,7 +92,10 @@ export function InvoiceDraftScreen({
 
   useEffect(() => {
     if (!prefillApplied.current) {
-      if (prefill) {
+      if (edit) {
+        prefillApplied.current = true;
+        form.applySnapshot(formFromDetail(edit.detail));
+      } else if (prefill) {
         prefillApplied.current = true;
         form.applyPrefill(prefill);
       } else if (repeatBuyer) {
@@ -91,7 +105,7 @@ export function InvoiceDraftScreen({
     }
     // Yalnızca ilk açılışta uygulanır.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefill, repeatBuyer]);
+  }, [edit, prefill, repeatBuyer]);
 
   const {
     loading,
@@ -107,7 +121,9 @@ export function InvoiceDraftScreen({
     validateForm: form.validateForm,
     buildInput: () => ({ ...form.buildCurrentInvoiceInput(), bankInfo }),
     totals: form.totals,
+    edit,
   });
+  const { openingEttn, openEdit } = useOpenDraftEdit(gib, onEditDraft);
 
   const {
     activePdfAction,
@@ -128,9 +144,14 @@ export function InvoiceDraftScreen({
     createdDocument && isCancelledOrDeletedStatus(createdDocument.onayDurumu)
   );
 
+  useEffect(() => {
+    if (edit && createdDocument) onDraftChanged?.(createdDocument);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createdDocument]);
+
   const reportedEttn = useRef<string | null>(null);
   useEffect(() => {
-    if (createdDocument?.ettn && reportedEttn.current !== createdDocument.ettn) {
+    if (!edit && createdDocument?.ettn && reportedEttn.current !== createdDocument.ettn) {
       reportedEttn.current = createdDocument.ettn;
       onDraftCreated?.(createdDocument, form.lines[0]?.birimFiyat ?? "");
     }
@@ -166,7 +187,11 @@ export function InvoiceDraftScreen({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="none"
       >
-        <DraftHeader loading={loading} onBack={onBack} />
+        <DraftHeader
+          loading={loading}
+          onBack={onBack}
+          editing={edit ? `${edit.detail.belgeNumarasi} · ${edit.detail.faturaTarihi}` : undefined}
+        />
 
         <BuyerCard
           form={form}
@@ -187,9 +212,12 @@ export function InvoiceDraftScreen({
           canCancel={Boolean(createdDocument?.ettn) && !isCancelled}
           isCancelled={isCancelled}
           cancelRequested={Boolean(createdDocument && isCancelRequestedStatus(createdDocument.onayDurumu))}
+          isUpdated={Boolean(edit)}
           onApprove={() => setApprovalVisible(true)}
+          onEdit={onEditDraft && createdDocument ? () => void openEdit(createdDocument) : undefined}
+          isEditOpening={Boolean(openingEttn)}
           onCancel={() => setCancelVisible(true)}
-          onReset={resetFormAfterSuccess}
+          onReset={edit ? undefined : resetFormAfterSuccess}
         />
       </ScrollView>
 
@@ -236,6 +264,7 @@ export function InvoiceDraftScreen({
           totals={form.totals}
           isDraftReady={isDraftReady}
           loading={loading}
+          isEditing={Boolean(edit)}
           isPdfBusy={isPdfBusy}
           activePdfAction={activePdfAction}
           onCreateDraft={createDraft}

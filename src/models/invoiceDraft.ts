@@ -221,6 +221,31 @@ export function buildInvoicePayload(input: InvoiceDraftInput) {
   };
 }
 
+/** Formda olmayan ama taslakta dolu olabilen alanlar; güncellerken korunur. */
+const KEPT_ON_UPDATE = ["fax", "fisNo", "fisTarihi", "fisSaati", "fisTipi", "zRaporNo", "okcSeriNo"] as const;
+
+/**
+ * Var olan taslağı güncelleyen gövde. GİB, `faturaUuid` ve `belgeNumarasi`
+ * birlikte dolu gelince yeni belge açmaz, o taslağı değiştirir. Tarih ve saat
+ * taslaktaki gibi kalır; formun göstermediği alanlar olduğu gibi geri gider.
+ */
+export function buildInvoiceUpdatePayload(input: InvoiceDraftInput, detail: Record<string, any>) {
+  const payload = buildInvoicePayload(input);
+  const kept = Object.fromEntries(
+    KEPT_ON_UPDATE.filter((key) => detail[key]).map((key) => [key, detail[key]])
+  );
+
+  return {
+    ...detail,
+    ...payload,
+    ...kept,
+    faturaUuid: String(detail.faturaUuid),
+    belgeNumarasi: String(detail.belgeNumarasi),
+    faturaTarihi: detail.faturaTarihi || payload.faturaTarihi,
+    saat: detail.saat || payload.saat,
+  };
+}
+
 export function todayAsGibDate() {
   const now = new Date();
   const dd = String(now.getDate()).padStart(2, "0");

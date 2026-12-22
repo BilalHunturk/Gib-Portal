@@ -7,9 +7,11 @@ import { styles } from "../styles";
 type Props = {
   loading: boolean;
   onBack: () => void;
+  /** Düzenlenen taslağın numarası ve tarihi; yeni faturada boş. */
+  editing?: string;
 };
 
-export function DraftHeader({ loading, onBack }: Props) {
+export function DraftHeader({ loading, onBack, editing }: Props) {
   return (
     <View style={styles.topHeader}>
       <Pressable
@@ -21,8 +23,10 @@ export function DraftHeader({ loading, onBack }: Props) {
       </Pressable>
 
       <View style={styles.headerTitleBlock}>
-        <Text style={styles.title}>Fatura Yaz</Text>
-        <Text style={styles.subtitle}>Taslak oluşturun, ardından SMS ile onaylayın.</Text>
+        <Text style={styles.title}>{editing ? "Faturayı Düzenle" : "Fatura Yaz"}</Text>
+        <Text style={styles.subtitle}>
+          {editing ?? "Taslak oluşturun, ardından SMS ile onaylayın."}
+        </Text>
       </View>
 
       <EnvBadge />

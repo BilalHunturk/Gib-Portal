@@ -37,6 +37,8 @@ import {
   selectedDocuments,
   toggleSelection,
 } from "./invoice-list/domain/invoiceSelection";
+import type { DraftEditTarget } from "./invoice-draft/domain/draftEdit";
+import { useOpenDraftEdit } from "./invoice-draft/hooks/useOpenDraftEdit";
 import { useInvoiceList } from "./invoice-list/hooks/useInvoiceList";
 import { useInvoiceListPdfActions } from "./invoice-list/hooks/useInvoiceListPdfActions";
 import { styles } from "./invoice-list/styles";
@@ -48,9 +50,13 @@ type Props = {
   onLogout: () => void;
   onCreateDraft?: () => void;
   onRepeatInvoice?: (buyer: SavedBuyer) => void;
+  onEditDraft?: (target: DraftEditTarget) => void;
+  /** Düzenleme ekranında değişen taslak; listede yenisiyle değiştirilir. */
+  changedDocument?: GibDocument | null;
   onOpenFirms?: () => void;
   onOpenTreatments?: () => void;
   onOpenPlans?: () => void;
+  onOpenOffers?: () => void;
 };
 
 export function InvoiceListScreen({
@@ -58,9 +64,12 @@ export function InvoiceListScreen({
   onLogout,
   onCreateDraft,
   onRepeatInvoice,
+  onEditDraft,
+  changedDocument,
   onOpenFirms,
   onOpenTreatments,
   onOpenPlans,
+  onOpenOffers,
 }: Props) {
   const insets = useSafeAreaInsets();
   const list = useInvoiceList({ gib });
@@ -79,6 +88,13 @@ export function InvoiceListScreen({
     // Belge listesi yenilendiğinde eski PDF cache'i temizlensin.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.documents]);
+
+  useEffect(() => {
+    if (changedDocument) list.replaceDocuments([changedDocument]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changedDocument]);
+
+  const { openingEttn, openEdit } = useOpenDraftEdit(gib, onEditDraft);
 
   // Bu telefondan iptal talebi gönderilen faturalar (GİB hâlâ "Onaylandı" gösterebilir).
   const [cancelRequested, setCancelRequested] = useState<Set<string>>(() => new Set());
@@ -125,12 +141,13 @@ export function InvoiceListScreen({
   }
 
   // Kart geri çağrıları sabit kalır; seçim değişince yalnızca o kart yeniden çizilir.
-  const handlers = useRef({ pdfActions, gib, onRepeatInvoice });
-  handlers.current = { pdfActions, gib, onRepeatInvoice };
+  const handlers = useRef({ pdfActions, gib, onRepeatInvoice, openEdit });
+  handlers.current = { pdfActions, gib, onRepeatInvoice, openEdit };
   const openPdf = useCallback((doc: GibDocument) => handlers.current.pdfActions.openDocumentPdf(doc), []);
   const sharePdf = useCallback((doc: GibDocument) => handlers.current.pdfActions.shareDocumentPdf(doc), []);
   const approveOne = useCallback((doc: GibDocument) => setApprovalTargets([doc]), []);
   const cancelOne = useCallback((doc: GibDocument) => setCancelTarget(doc), []);
+  const editOne = useCallback((doc: GibDocument) => void handlers.current.openEdit(doc), []);
   const repeatOne = useCallback(async (doc: GibDocument) => {
     if (!handlers.current.onRepeatInvoice || !doc.ettn) return;
     setRepeatingEttn(doc.ettn);
@@ -260,6 +277,7 @@ export function InvoiceListScreen({
         onOpenFirms={onOpenFirms}
         onOpenTreatments={onOpenTreatments}
         onOpenPlans={onOpenPlans}
+        onOpenOffers={onOpenOffers}
         disabled={list.loading || pdfActions.isBusy}
       />
 
@@ -288,12 +306,14 @@ export function InvoiceListScreen({
               isOpening={state.isOpening}
               isSharing={state.isSharing}
               isRepeating={repeatingEttn === item.ettn}
-              isBusy={state.isBusy || Boolean(repeatingEttn)}
+              isEditOpening={openingEttn === item.ettn}
+              isBusy={state.isBusy || Boolean(repeatingEttn) || Boolean(openingEttn)}
               onOpenPdf={openPdf}
               onSharePdf={sharePdf}
               onApprove={approveOne}
               onCancel={cancelOne}
               onRepeat={onRepeatInvoice ? repeatOne : undefined}
+              onEdit={onEditDraft ? editOne : undefined}
               selected={selectedIds.has(item.ettn)}
               onToggleSelect={toggleOne}
             />

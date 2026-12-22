@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -7,6 +7,8 @@ import { LoginScreen } from "../screens/LoginScreen";
 import { InvoiceListScreen } from "../screens/InvoiceListScreen";
 import { InvoiceDraftScreen } from "../screens/InvoiceDraftScreen";
 import { BankInfoScreen } from "../screens/BankInfoScreen";
+import type { GibDocument } from "../models/gibDocument";
+import type { DraftEditTarget } from "../screens/invoice-draft/domain/draftEdit";
 import { GibService } from "../services/gib";
 import { FirmProfileScreen } from "../screens/treatment/FirmProfileScreen";
 import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
@@ -17,6 +19,10 @@ import { FirmListScreen } from "../screens/firms/FirmListScreen";
 import { FirmScreen } from "../screens/firms/FirmScreen";
 import { PlanEditorScreen } from "../screens/plan/PlanEditorScreen";
 import { PlanListScreen } from "../screens/plan/PlanListScreen";
+import { OfferListScreen } from "../screens/offer/OfferListScreen";
+import { OfferScreen } from "../screens/offer/OfferScreen";
+import { OfferTextScreen } from "../screens/offer/OfferTextScreen";
+import { startOffer } from "../modules/offer/newOffer";
 import { searchBuyers } from "../modules/buyers/buyerRepository";
 import type { SavedBuyer } from "../modules/buyers/buyer.types";
 import { CustomerDraft, customerFromBuyer } from "../modules/treatment/customer";
@@ -28,7 +34,9 @@ import { Alert } from "react-native";
 export type RootStackParamList = {
   Login: undefined;
   InvoiceList: undefined;
-  InvoiceDraft: { prefill?: InvoicePrefill; repeatBuyer?: SavedBuyer; formId?: string } | undefined;
+  InvoiceDraft:
+    | { prefill?: InvoicePrefill; repeatBuyer?: SavedBuyer; formId?: string; edit?: DraftEditTarget }
+    | undefined;
   FirmProfile: undefined;
   TreatmentForm:
     | { formId?: string; copyFromId?: string; copyMode?: "copy" | "correction"; customer?: CustomerDraft }
@@ -41,6 +49,9 @@ export type RootStackParamList = {
   FirmList: undefined;
   Firm: { firmId: string };
   PlanEditor: { planId: string };
+  OfferList: undefined;
+  Offer: { offerId: string };
+  OfferText: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -93,6 +104,9 @@ export function AppNavigator({
   onLoggedIn,
   onLogout,
 }: Props) {
+  // Düzenlenen taslak, arkada açık duran listeye buradan geçer.
+  const [changedDocument, setChangedDocument] = useState<GibDocument | null>(null);
+
   const linking = useMemo(
     () => ({
       prefixes: ["gibportal://", "https://gibportal.example.com"],
@@ -146,9 +160,12 @@ export function AppNavigator({
                     onRepeatInvoice={(buyer) =>
                       navigation.navigate("InvoiceDraft", { repeatBuyer: buyer })
                     }
+                    onEditDraft={(edit) => navigation.navigate("InvoiceDraft", { edit })}
+                    changedDocument={changedDocument}
                     onOpenFirms={() => navigation.navigate("FirmList")}
                     onOpenTreatments={() => navigation.navigate("TreatmentArchive")}
                     onOpenPlans={() => navigation.navigate("PlanList")}
+                    onOpenOffers={() => navigation.navigate("OfferList")}
                   />
                 )}
               </Stack.Screen>
@@ -160,6 +177,9 @@ export function AppNavigator({
                     onEditBankInfo={() => navigation.navigate("BankInfo")}
                     prefill={route.params?.prefill}
                     repeatBuyer={route.params?.repeatBuyer}
+                    edit={route.params?.edit}
+                    onEditDraft={(edit) => navigation.replace("InvoiceDraft", { edit })}
+                    onDraftChanged={setChangedDocument}
                     onDraftCreated={(doc, birimFiyat) => {
                       const formId = route.params?.formId;
                       if (formId) {
@@ -204,6 +224,12 @@ export function AppNavigator({
                     firmId={route.params.firmId}
                     onBack={() => navigation.goBack()}
                     onCreateInvoice={(buyer) => navigation.navigate("InvoiceDraft", { repeatBuyer: buyer })}
+                    onCreateOffer={(musteriAdi, yer) => {
+                      startOffer(musteriAdi, yer).then(
+                        (offer) => navigation.navigate("Offer", { offerId: offer.id }),
+                        (err) => Alert.alert("Teklif oluşturulamadı", String(err?.message ?? err))
+                      );
+                    }}
                     onCreateForm={(buyer) =>
                       navigation.navigate("TreatmentForm", { customer: customerFromBuyer(buyer) })
                     }
@@ -222,6 +248,27 @@ export function AppNavigator({
                 {({ navigation, route }) => (
                   <PlanEditorScreen planId={route.params.planId} onBack={() => navigation.goBack()} />
                 )}
+              </Stack.Screen>
+              <Stack.Screen name="OfferList">
+                {({ navigation }) => (
+                  <OfferListScreen
+                    onBack={() => navigation.goBack()}
+                    onOpenOffer={(offerId) => navigation.navigate("Offer", { offerId })}
+                    onOpenText={() => navigation.navigate("OfferText")}
+                  />
+                )}
+              </Stack.Screen>
+              <Stack.Screen name="Offer">
+                {({ navigation, route }) => (
+                  <OfferScreen
+                    offerId={route.params.offerId}
+                    onBack={() => navigation.goBack()}
+                    onOpenText={() => navigation.navigate("OfferText")}
+                  />
+                )}
+              </Stack.Screen>
+              <Stack.Screen name="OfferText">
+                {({ navigation }) => <OfferTextScreen onBack={() => navigation.goBack()} />}
               </Stack.Screen>
               <Stack.Screen name="BankInfo">
                 {({ navigation }) => <BankInfoScreen onBack={() => navigation.goBack()} />}

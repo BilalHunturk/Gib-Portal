@@ -259,6 +259,39 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
     }
   }
 
+  /** Düzenlenen taslağın GİB'deki tüm alanlarını forma yazar. */
+  function applySnapshot(s: InvoiceDraftFormSnapshot) {
+    setBuyerType(s.buyerType);
+    setVknTckn(s.vknTckn);
+    setAliciUnvan(s.aliciUnvan);
+    setAliciAdi(s.aliciAdi);
+    setAliciSoyadi(s.aliciSoyadi);
+    setVergiDairesi(s.vergiDairesi);
+    setAdres(s.adres);
+    setMahalleSemtIlce(s.mahalleSemtIlce);
+    setSehir(s.sehir);
+    setUlke(s.ulke);
+    setBinaAdi(s.binaAdi);
+    setBinaNo(s.binaNo);
+    setKapiNo(s.kapiNo);
+    setKasabaKoy(s.kasabaKoy);
+    setPostaKodu(s.postaKodu);
+    setShowDetailedAddress(Boolean(s.binaAdi || s.binaNo || s.kapiNo || s.kasabaKoy || s.postaKodu));
+    setFaturaTipi(s.faturaTipi);
+    setParaBirimi(s.paraBirimi);
+    setDovzTLkur(s.dovzTLkur);
+    setSiparisNumarasi(s.siparisNumarasi);
+    setSiparisTarihi(s.siparisTarihi);
+    setIrsaliyeNumarasi(s.irsaliyeNumarasi);
+    setIrsaliyeTarihi(s.irsaliyeTarihi);
+    setShowAdvancedFields(Boolean(s.siparisNumarasi || s.irsaliyeNumarasi || s.faturaTipi !== "SATIS"));
+    setTel(s.tel);
+    setEposta(s.eposta);
+    setWebsitesi(s.websitesi);
+    setNote(s.note);
+    setLines(s.lines);
+  }
+
   function resetFormAfterSuccess() {
     setLines([createLine()]);
     setNote("");
@@ -344,6 +377,7 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
     buildCurrentInvoiceInput,
     resetFormAfterSuccess,
     applyPrefill,
+    applySnapshot,
     applySavedBuyer,
     applySavedInvoiceTemplate,
     hasCustomLines,

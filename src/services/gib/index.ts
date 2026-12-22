@@ -19,6 +19,7 @@ import {
 } from "../../models/invoiceDraft";
 import {
   CreateInvoiceDraftResult,
+  UpdateInvoiceDraftResult,
 } from "./gibInvoiceService";
 
 export class GibService {
@@ -125,6 +126,14 @@ export class GibService {
     input: InvoiceDraftInput
   ): Promise<CreateInvoiceDraftResult> {
     return this.invoiceService.createInvoiceDraft(input);
+  }
+
+  /** Onaysız taslağı yerinde günceller (yeni belge açmaz). */
+  updateInvoiceDraft(
+    input: InvoiceDraftInput,
+    detail: Record<string, any>
+  ): Promise<UpdateInvoiceDraftResult> {
+    return this.invoiceService.updateInvoiceDraft(input, detail);
   }
 
   /** Portalda kayıtlı numaraya onay kodu gönderir. */

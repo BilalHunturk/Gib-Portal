@@ -10,6 +10,7 @@ type Props = {
   totals: DraftTotals;
   isDraftReady: boolean;
   loading: boolean;
+  isEditing?: boolean;
   isPdfBusy: boolean;
   activePdfAction: "open" | "share" | null;
   onCreateDraft: () => void;
@@ -21,6 +22,7 @@ export function DraftBottomBar({
   totals,
   isDraftReady,
   loading,
+  isEditing = false,
   isPdfBusy,
   activePdfAction,
   onCreateDraft,
@@ -82,10 +84,10 @@ export function DraftBottomBar({
             {loading ? (
               <View style={styles.loadingButtonContent}>
                 <ActivityIndicator color="#fff" size="small" />
-                <Text style={styles.bottomCreateButtonText}>Oluşturuluyor...</Text>
+                <Text style={styles.bottomCreateButtonText}>{isEditing ? "Kaydediliyor..." : "Oluşturuluyor..."}</Text>
               </View>
             ) : (
-              <Text style={styles.bottomCreateButtonText}>Taslak Oluştur</Text>
+              <Text style={styles.bottomCreateButtonText}>{isEditing ? "Değişiklikleri Kaydet" : "Taslak Oluştur"}</Text>
             )}
           </Pressable>
         </>

@@ -13,6 +13,8 @@ type InvoiceListHeaderProps = {
   onOpenTreatments?: () => void;
   /** Ekipman yerleşim planlarını açar. */
   onOpenPlans?: () => void;
+  /** Fiyat tekliflerini açar. */
+  onOpenOffers?: () => void;
   disabled?: boolean;
 };
 
@@ -22,6 +24,7 @@ export function InvoiceListHeader({
   onOpenFirms,
   onOpenTreatments,
   onOpenPlans,
+  onOpenOffers,
   disabled,
 }: InvoiceListHeaderProps) {
   return (
@@ -55,6 +58,11 @@ export function InvoiceListHeader({
         {onOpenPlans ? (
           <Pressable onPress={onOpenPlans} hitSlop={12} accessibilityRole="button">
             <Text style={styles.logoutText}>Risk analizi ve kroki</Text>
+          </Pressable>
+        ) : null}
+        {onOpenOffers ? (
+          <Pressable onPress={onOpenOffers} hitSlop={12} accessibilityRole="button">
+            <Text style={styles.logoutText}>Teklifler</Text>
           </Pressable>
         ) : null}
       </View>

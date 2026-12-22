@@ -22,6 +22,7 @@ type Props = {
   onBack: () => void;
   onCreateInvoice: (buyer: SavedBuyer) => void;
   onCreateForm: (buyer: SavedBuyer) => void;
+  onCreateOffer: (musteriAdi: string, yer: string) => void;
 };
 
 type Loaded = NonNullable<Awaited<ReturnType<typeof getFirm>>>;
@@ -31,7 +32,7 @@ const addressText = (a: FirmAddress) => [a.adres, a.ilce, a.sehir].filter(Boolea
 /** Faturalar uzun olabilir; ilk açılışta bu kadarı görünür. */
 const FIRST_INVOICES = 12;
 
-export function FirmScreen({ gib, firmId, onBack, onCreateInvoice, onCreateForm }: Props) {
+export function FirmScreen({ gib, firmId, onBack, onCreateInvoice, onCreateForm, onCreateOffer }: Props) {
   const insets = useSafeAreaInsets();
   const importing = useImportState().calisiyor;
   const [data, setData] = useState<Loaded | null>(null);
@@ -126,6 +127,7 @@ export function FirmScreen({ gib, firmId, onBack, onCreateInvoice, onCreateForm 
           <Button title="Fatura kes" onPress={() => onCreateInvoice(buyer())} flex />
           <Button title="İlaçlama formu" variant="secondary" onPress={() => onCreateForm(buyer())} flex />
         </View>
+        <Button title="Teklif hazırla" variant="secondary" onPress={() => onCreateOffer(firm.ad, selected ? addressText(selected) : "")} />
 
         <Section title="İletişim">
           <Text style={styles.muted}>{firm.telefon || "Telefon yazılmamış"}</Text>

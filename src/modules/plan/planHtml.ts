@@ -23,7 +23,8 @@ function symbol(type: EquipmentType, x: number, y: number, r: number): string {
   return `<circle cx="${n(x)}" cy="${n(y)}" r="${r}" fill="${renk}"/><g transform="${iconTransform(x, y, r)}">${parts.join("")}</g>`;
 }
 
-const icon = (type: EquipmentType) => `<svg class="icon" viewBox="0 0 24 24">${symbol(type, 12, 12, 12)}</svg>`;
+/** Ekipmanın renkli simgesi (24x24 SVG). */
+export const icon = (type: EquipmentType) => `<svg class="icon" viewBox="0 0 24 24">${symbol(type, 12, 12, 12)}</svg>`;
 
 /** Krokideki işaretin yarıçapı. */
 const SYMBOL_R = 13;

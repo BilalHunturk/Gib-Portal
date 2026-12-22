@@ -14,9 +14,15 @@ type Props = {
   isCancelled?: boolean;
   /** İptal onaylı faturaya talep olarak mı gitti (silinen taslaktan ayırmak için)? */
   cancelRequested?: boolean;
+  /** Taslak GİB'de güncellendi (yeni oluşturulmadı). */
+  isUpdated?: boolean;
   onApprove: () => void;
+  /** Onaylanmamış taslağı yeniden düzenlemeye açar. */
+  onEdit?: () => void;
+  isEditOpening?: boolean;
   onCancel?: () => void;
-  onReset: () => void;
+  /** Yeni faturaya geçiş; düzenlemede sunulmaz. */
+  onReset?: () => void;
 };
 
 export function DraftSuccessCard({
@@ -27,7 +33,10 @@ export function DraftSuccessCard({
   canCancel = false,
   isCancelled = false,
   cancelRequested = false,
+  isUpdated = false,
   onApprove,
+  onEdit,
+  isEditOpening = false,
   onCancel,
   onReset,
 }: Props) {
@@ -49,7 +58,9 @@ export function DraftSuccessCard({
                 : "Taslak silindi"
               : isApproved
                 ? "Fatura onaylandı"
-                : "Taslak oluşturuldu"}
+                : isUpdated
+                  ? "Taslak güncellendi"
+                  : "Taslak oluşturuldu"}
           </Text>
           <Text style={styles.successText}>{message}</Text>
         </View>
@@ -65,6 +76,16 @@ export function DraftSuccessCard({
         </Pressable>
       ) : null}
 
+      {canApprove && onEdit ? (
+        <Pressable
+          style={[styles.newInvoiceInlineButton, (isPdfBusy || isEditOpening) && styles.disabledButton]}
+          onPress={onEdit}
+          disabled={isPdfBusy || isEditOpening}
+        >
+          <Text style={styles.newInvoiceInlineButtonText}>{isEditOpening ? "Açılıyor..." : "Taslağı Düzenle"}</Text>
+        </Pressable>
+      ) : null}
+
       {canCancel && onCancel ? (
         <Pressable
           style={[styles.newInvoiceInlineButton, { borderColor: "#f5b5ae" }, isPdfBusy && styles.disabledButton]}
@@ -77,9 +98,11 @@ export function DraftSuccessCard({
         </Pressable>
       ) : null}
 
-      <Pressable style={styles.newInvoiceInlineButton} onPress={onReset} disabled={isPdfBusy}>
-        <Text style={styles.newInvoiceInlineButtonText}>Yeni fatura yaz</Text>
-      </Pressable>
+      {onReset ? (
+        <Pressable style={styles.newInvoiceInlineButton} onPress={onReset} disabled={isPdfBusy}>
+          <Text style={styles.newInvoiceInlineButtonText}>Yeni fatura yaz</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

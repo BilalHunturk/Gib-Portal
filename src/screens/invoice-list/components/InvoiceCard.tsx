@@ -16,6 +16,7 @@ type InvoiceCardProps = {
   isOpening: boolean;
   isSharing: boolean;
   isRepeating?: boolean;
+  isEditOpening?: boolean;
   isBusy: boolean;
   /** Geri çağrılar belgeyi alır; ekran bunları sabit tutar ki kartlar boşuna yeniden çizilmesin. */
   onOpenPdf: (doc: GibDocument) => void;
@@ -23,6 +24,8 @@ type InvoiceCardProps = {
   onApprove: (doc: GibDocument) => void;
   onCancel?: (doc: GibDocument) => void;
   onRepeat?: (doc: GibDocument) => void;
+  /** Yalnızca onaylanmamış taslakta gösterilir. */
+  onEdit?: (doc: GibDocument) => void;
   /** Toplu onay için seçili mi (yalnızca onaylanabilir belgelerde gösterilir). */
   selected?: boolean;
   onToggleSelect?: (doc: GibDocument) => void;
@@ -44,12 +47,14 @@ export const InvoiceCard = memo(function InvoiceCard({
   isOpening,
   isSharing,
   isRepeating = false,
+  isEditOpening = false,
   isBusy,
   onOpenPdf,
   onSharePdf,
   onApprove,
   onCancel,
   onRepeat,
+  onEdit,
   selected = false,
   onToggleSelect,
 }: InvoiceCardProps) {
@@ -59,6 +64,7 @@ export const InvoiceCard = memo(function InvoiceCard({
   const canApprove = Boolean(document.ettn) && isPendingDraftStatus(document.onayDurumu);
   const canCancel = Boolean(document.ettn) && !isCancelled && Boolean(onCancel);
   const canRepeat = Boolean(document.ettn) && Boolean(onRepeat);
+  const canEdit = canApprove && Boolean(onEdit);
   const meta = [document.tarih?.replace(/-/g, "."), document.tutar && `${document.tutar} TL`]
     .filter(Boolean)
     .join(" · ");
@@ -130,8 +136,20 @@ export const InvoiceCard = memo(function InvoiceCard({
         ) : null}
       </View>
 
-      {canRepeat || canCancel ? (
+      {canEdit || canRepeat || canCancel ? (
         <View style={styles.itemActions}>
+          {canEdit && onEdit ? (
+            <Button
+              size="sm"
+              variant="secondary"
+              title="Düzenle"
+              onPress={() => onEdit(document)}
+              loading={isEditOpening}
+              disabled={actionsDisabled}
+              flex
+              accessibilityLabel="Taslak faturayı düzenle"
+            />
+          ) : null}
           {canRepeat && onRepeat ? (
             <Button
               size="sm"

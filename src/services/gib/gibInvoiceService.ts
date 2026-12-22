@@ -1,7 +1,8 @@
-import { GibDocument } from "../../models/gibDocument";
+import { GibDocument, isPendingDraftStatus } from "../../models/gibDocument";
 import {
   InvoiceDraftInput,
   buildInvoicePayload,
+  buildInvoiceUpdatePayload,
 } from "../../models/invoiceDraft";
 import { wait } from "../../utils/async";
 import { findNewDraft } from "./draftResolver";
@@ -16,6 +17,13 @@ export type CreateInvoiceDraftResult = {
   document: GibDocument | null;
   input: InvoiceDraftInput;
   message: string;
+  raw: any;
+};
+
+export type UpdateInvoiceDraftResult = {
+  document: GibDocument;
+  /** Kaydedilen hali GİB'den tekrar okunup tutarı doğrulandı mı? */
+  verified: boolean;
   raw: any;
 };
 
@@ -65,6 +73,63 @@ export class GibInvoiceService {
       document,
       input,
       message,
+      raw: result,
+    };
+  }
+
+  /**
+   * Onaysız taslağı GİB'de yerinde günceller; ETTN, belge no ve tarih değişmez.
+   * @param detail Taslağın `EARSIV_PORTAL_FATURA_GETIR` ile okunmuş hali.
+   */
+  async updateInvoiceDraft(
+    input: InvoiceDraftInput,
+    detail: Record<string, any>
+  ): Promise<UpdateInvoiceDraftResult> {
+    // İkisi de dolu değilse GİB güncellemek yerine yeni bir fatura açar.
+    if (!detail.faturaUuid || !detail.belgeNumarasi || !detail.faturaTarihi) {
+      throw new Error("Taslağın GİB bilgileri eksik geldi; değişiklik kaydedilmedi.");
+    }
+
+    const payload = buildInvoiceUpdatePayload(input, detail);
+    const readRow = async () =>
+      (await this.listDayDocuments(payload.faturaTarihi)).find((doc) => doc.ettn === payload.faturaUuid);
+
+    // Form açıkken portaldan onaylanmış ya da silinmiş olabilir; durum okunamazsa da kaydetmeyiz.
+    const current = await readRow();
+    if (!current) {
+      throw new Error("Bu taslak GİB'de bulunamadı; silinmiş olabilir. Değişiklik kaydedilmedi.");
+    }
+    if (!isPendingDraftStatus(current.onayDurumu)) {
+      throw new Error("Bu fatura artık taslak değil, düzenlenemez. Değişiklik kaydedilmedi.");
+    }
+
+    const result = await this.client.dispatch(
+      "EARSIV_PORTAL_FATURA_OLUSTUR",
+      "RG_BASITFATURA",
+      payload
+    );
+
+    const message = this.extractResultMessage(result);
+    if (!this.isSuccessMessage(message)) {
+      throw new Error(message || "Taslak güncellenemedi.");
+    }
+
+    const [row, saved] = await Promise.all([
+      readRow().catch(() => undefined),
+      this.client
+        .dispatch("EARSIV_PORTAL_FATURA_GETIR", "RG_TASLAKLAR", { ettn: payload.faturaUuid })
+        .then((r) => r?.data)
+        .catch(() => null),
+    ]);
+
+    const buyerName = input.aliciUnvan || `${input.aliciAdi} ${input.aliciSoyadi}`.trim();
+    return {
+      document: {
+        ...(row ?? { ...current, alici: buyerName, aliciVknTckn: input.vknTckn }),
+        tutar: payload.odenecekTutar.toFixed(2),
+      },
+      verified:
+        Boolean(row) && Math.abs(Number(saved?.odenecekTutar ?? NaN) - payload.odenecekTutar) < 0.005,
       raw: result,
     };
   }

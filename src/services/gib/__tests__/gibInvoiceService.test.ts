@@ -127,3 +127,47 @@ describe("GibInvoiceService.createInvoiceDraft", () => {
     await expect(service.createInvoiceDraft(input)).rejects.toThrow("Beklenmeyen cevap");
   });
 });
+
+describe("GibInvoiceService.updateInvoiceDraft", () => {
+  const detail = {
+    faturaUuid: "a",
+    belgeNumarasi: "GIB2026000000001",
+    faturaTarihi: "08/11/2026",
+    saat: "09:15:00",
+    fax: "0362",
+    ozelAlan: "korunur",
+  };
+
+  it("aynı ETTN, numara, tarih ve gizli alanlarla günceller; sonucu doğrular", async () => {
+    const { service, dispatch, lister } = setup([[doc("a"), doc("b")]]);
+    dispatch.mockImplementation(async (cmd: string) =>
+      cmd === "EARSIV_PORTAL_FATURA_GETIR" ? { data: { odenecekTutar: 120 } } : (SUCCESS as any)
+    );
+
+    const result = await service.updateInvoiceDraft(input, detail);
+
+    expect(lister).toHaveBeenCalledWith("08/11/2026");
+    expect(dispatch.mock.calls[0][0]).toBe("EARSIV_PORTAL_FATURA_OLUSTUR");
+    expect(dispatch.mock.calls[0][2]).toMatchObject({ ...detail, odenecekTutar: 120, aliciAdi: "Ayşe" });
+    expect(result).toMatchObject({ verified: true, document: { ettn: "a", tutar: "120.00" } });
+  });
+
+  it("GİB'deki tutar farklıysa doğrulanmış saymaz", async () => {
+    const { service, dispatch } = setup([[doc("a")]]);
+    dispatch.mockImplementation(async (cmd: string) =>
+      cmd === "EARSIV_PORTAL_FATURA_GETIR" ? { data: { odenecekTutar: 100 } } : (SUCCESS as any)
+    );
+    expect((await service.updateInvoiceDraft(input, detail)).verified).toBe(false);
+  });
+
+  it.each([
+    ["onaylanmışsa", [{ ...doc("a"), onayDurumu: "Onaylandı" }], detail],
+    ["listede yoksa", [doc("b")], detail],
+    ["durum okunamazsa", new Error("ağ"), detail],
+    ["belge numarası yoksa", [doc("a")], { ...detail, belgeNumarasi: "" }],
+  ])("%s GİB'e hiçbir şey göndermez", async (_ad, list, d) => {
+    const { service, dispatch } = setup([list as any]);
+    await expect(service.updateInvoiceDraft(input, d)).rejects.toThrow();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+});

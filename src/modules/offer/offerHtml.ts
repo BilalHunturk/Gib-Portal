@@ -2,6 +2,7 @@ import { formatTrMoney } from "../../utils/money";
 import { icon } from "../plan/planHtml";
 import { sentence, siklikInfo } from "../plan/planRisk";
 import { escapeHtml as e, formatTrDate } from "../treatment/formHtml";
+import { isLegacyFirm } from "../treatment/defaultProfile";
 import type { FirmProfile } from "../treatment/treatment.types";
 import type { Offer } from "./offer.types";
 import { MINISTRY_EMBLEM, OFFER_LOGO, PATENT_MARK } from "./offerImages";
@@ -32,6 +33,7 @@ body{margin:0;font:13px/1.42 Roboto,"Segoe UI",Arial,sans-serif;color:#12293b}
 .top{position:relative;height:236px;flex:none}
 .tab{position:absolute;right:46px;top:0;width:182px;height:222px;background:#fff;border-radius:0 0 91px 91px;box-shadow:0 0 0 6px #b4d800}
 .tab img{position:absolute;left:29px;top:0;width:124px}
+.tab b{position:absolute;left:18px;right:18px;top:20px;height:150px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:19px;line-height:1.2;color:#00508f;overflow-wrap:anywhere}.tab b.long{font-size:14px}
 .title{position:absolute;left:46px;right:260px;top:22px;color:#fff}
 h1{margin:0;font-size:40px;line-height:1.05;font-weight:800}
 .to{font-size:16px;margin-top:5px;max-height:46px;overflow:hidden}
@@ -71,6 +73,7 @@ const HEADER_BG = `<svg class="bg" viewBox="0 0 794 250" preserveAspectRatio="no
 <path d="M0 0H794V176C640 244 470 220 330 188C200 158 90 166 0 206Z" fill="url(#g)"/></svg>`;
 
 export function buildOfferHtml(offer: Offer, firm: FirmProfile): string {
+  const own = isLegacyFirm(firm);
   const price = priceOf(offer);
   const equipment = equipmentRows(offer);
   const periodic = offer.tur === "aylik";
@@ -89,11 +92,11 @@ export function buildOfferHtml(offer: Offer, firm: FirmProfile): string {
 
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${e(offer.no)}</title><style>${CSS}</style></head><body><div class="${page}">
 ${HEADER_BG}
-<div class="top"><div class="tab"><img src="${OFFER_LOGO}"></div>
+<div class="top"><div class="tab">${own ? `<img src="${OFFER_LOGO}">` : `<b class="${firm.firmaAdi.length > 40 ? "long" : ""}">${e(firm.firmaAdi)}</b>`}</div>
 <div class="title"><h1>Fiyat teklifi</h1><div class="to">Sayın ${e(offer.musteriAdi)} yetkilisi</div>
 <div class="meta"><div>Teklif no<b>${e(offer.no ?? "")}</b></div><div>Tarih<b>${formatTrDate(offer.tarih)}</b></div><div>Son geçerlilik<b>${formatTrDate(offer.gecerlilik)}</b></div></div></div></div>
 <div class="body">
-<div class="intro"><p>${e(offer.metin.giris).replace(/\n/g, "<br>")}</p><div class="marks"><img class="p" src="${PATENT_MARK}"><img class="m" src="${MINISTRY_EMBLEM}"></div></div>
+<div class="intro"><p>${e(offer.metin.giris).replace(/\n/g, "<br>")}</p>${own ? `<div class="marks"><img class="p" src="${PATENT_MARK}"><img class="m" src="${MINISTRY_EMBLEM}"></div>` : ""}</div>
 <h2>Hizmetin kapsamı</h2><div class="facts">
 ${fact("yer", "Uygulama yeri", offer.yer)}
 ${fact("bocek", "Hedef zararlılar", sentence(offer.zararlilar))}

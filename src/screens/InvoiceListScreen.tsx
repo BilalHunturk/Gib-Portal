@@ -16,10 +16,9 @@ import { CancelInvoiceModal } from "../modules/cancel/CancelInvoiceModal";
 import type { SavedBuyer } from "../modules/buyers/buyer.types";
 import { upsertSavedBuyer } from "../modules/buyers/buyerRepository";
 import { mapGibInvoiceDetailToSavedBuyer } from "../modules/buyers/gibInvoiceMapper";
-import { stopImport } from "../modules/firms/firmImporter";
-import { clearInvoiceListCache } from "../modules/invoiceCache/invoiceListCache";
 import { CancelActionResult, GibService } from "../services/gib";
-import { Button, SegmentedControl, SideMenu, SideMenuItem, colors, spacing } from "../ui";
+import { useGib } from "../session/GibSession";
+import { Button, SegmentedControl, colors, spacing } from "../ui";
 import {
   BusyBar,
   DateRangeFilter,
@@ -50,7 +49,6 @@ dayjs.extend(customParseFormat);
 
 type Props = {
   gib: GibService;
-  onLogout: () => void;
   onCreateDraft?: () => void;
   onRepeatInvoice?: (buyer: SavedBuyer) => void;
   onEditDraft?: (target: DraftEditTarget) => void;
@@ -58,28 +56,20 @@ type Props = {
   changedDocument?: GibDocument | null;
   /** Artınca liste GİB'den yenilenir. */
   listVersion?: number;
-  /** Yan menüde "Faturalar"ın altına gelen bölümler. */
-  menuSections: SideMenuItem[];
-  /** Yan menüde ayrı grupta duran ayar ekranları. */
-  menuSettings: SideMenuItem[];
 };
 
 export function InvoiceListScreen({
   gib,
-  onLogout,
   onCreateDraft,
   onRepeatInvoice,
   onEditDraft,
   changedDocument,
   listVersion = 0,
-  menuSections,
-  menuSettings,
 }: Props) {
   const insets = useSafeAreaInsets();
   const list = useInvoiceList({ gib });
   const pdfActions = useInvoiceListPdfActions({ gib });
 
-  const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
   // Onay modalına gidecek belgeler: tek kart için 1, toplu onayda seçilenler.
@@ -94,19 +84,35 @@ export function InvoiceListScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.documents]);
 
+  // Ekran sonradan açıldıysa ilk sorgu zaten günceldir; yalnız sonraki değişiklikler işlenir.
+  const seenDocument = useRef(changedDocument);
+  const seenVersion = useRef(listVersion);
   useEffect(() => {
+    if (changedDocument === seenDocument.current) return;
+    seenDocument.current = changedDocument;
     if (changedDocument) list.replaceDocuments([changedDocument]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [changedDocument]);
 
   useEffect(() => {
-    if (listVersion > 0) list.loadDocuments();
+    if (listVersion === seenVersion.current) return;
+    seenVersion.current = listVersion;
+    list.loadDocuments();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listVersion]);
 
+  // Oturum düşüp yeniden girilince yarım kalan sorgu ve eski hata yazısı ekranda kalmasın.
+  const { status: session } = useGib();
+  const seenSession = useRef(session);
+  useEffect(() => {
+    const before = seenSession.current;
+    seenSession.current = session;
+    if (before === "expired" && session === "in") list.loadDocuments();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session]);
+
   const { openingEttn, openEdit, cancelOpen } = useOpenDraftEdit(gib, onEditDraft);
   const repeatRequest = useRef(0);
-  const [loggingOut, setLoggingOut] = useState(false);
 
   /** Tek seferde bir iş: yeni dokunuş öncekinden vazgeçer. */
   function cancelPending() {
@@ -115,6 +121,9 @@ export function InvoiceListScreen({
     repeatRequest.current += 1;
     setRepeatingEttn(null);
   }
+  // Çıkışta ekran kapanır; geç gelen cevap PDF ya da fatura açmasın.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => () => handlers.current.cancelPending(), []);
 
   // Bu telefondan iptal talebi gönderilen faturalar (GİB hâlâ "Onaylandı" gösterebilir).
   const [cancelRequested, setCancelRequested] = useState<Set<string>>(() => new Set());
@@ -229,28 +238,12 @@ export function InvoiceListScreen({
     list.loading ? "" : ` · ${list.documents.length} belge`
   }`;
 
-  async function handleLogout() {
-    stopImport();
-    cancelPending();
-    setLoggingOut(true);
-    await clearInvoiceListCache().catch((err) => console.warn("saklanan liste silinemedi", err));
-    try {
-      await gib.logout();
-    } catch (err: any) {
-      Alert.alert("Çıkış Uyarısı", err?.message ?? "GİB oturumu kapatılırken hata oluştu.");
-    } finally {
-      onLogout();
-    }
-  }
-
-  const busyText = loggingOut
-    ? "Çıkış yapılıyor…"
-    : pdfActions.isBusy
-      ? "PDF hazırlanıyor…"
-      : openingEttn || repeatingEttn
-        ? "Fatura bilgileri GİB'den alınıyor…"
-        : null;
-  const busyBar = busyText ? <BusyBar text={busyText} onCancel={loggingOut ? undefined : cancelPending} /> : null;
+  const busyText = pdfActions.isBusy
+    ? "PDF hazırlanıyor…"
+    : openingEttn || repeatingEttn
+      ? "Fatura bilgileri GİB'den alınıyor…"
+      : null;
+  const busyBar = busyText ? <BusyBar text={busyText} onCancel={cancelPending} /> : null;
 
   const listHeader = (
     <View style={{ gap: spacing.md }}>
@@ -317,7 +310,7 @@ export function InvoiceListScreen({
 
   return (
     <View style={[styles.container, { paddingTop: insets.top + spacing.md }]}>
-      <InvoiceListHeader summary={summary} onOpenMenu={() => setMenuOpen(true)} />
+      <InvoiceListHeader summary={summary} />
 
       <FlatList
         data={visibleDocuments}
@@ -363,7 +356,7 @@ export function InvoiceListScreen({
       />
 
       {selection.length > 0 ? (
-        <View style={[styles.fabWrap, { bottom: insets.bottom + spacing.lg }]}>
+        <View style={[styles.fabWrap, { bottom: spacing.lg }]}>
           {busyBar}
           <View style={styles.bulkBar}>
             <Button title="Vazgeç" variant="secondary" onPress={() => setSelectedIds(new Set())} />
@@ -371,14 +364,14 @@ export function InvoiceListScreen({
               title={`Seçilenleri onayla (${selection.length})`}
               variant="success"
               onPress={() => setApprovalTargets(selection)}
-              disabled={list.loading || loggingOut}
+              disabled={list.loading}
               flex
               style={styles.fab}
             />
           </View>
         </View>
       ) : onCreateDraft ? (
-        <View style={[styles.fabWrap, { bottom: insets.bottom + spacing.lg }]}>
+        <View style={[styles.fabWrap, { bottom: spacing.lg }]}>
           {busyBar}
           <Button
             title="+ Yeni fatura"
@@ -386,25 +379,10 @@ export function InvoiceListScreen({
               cancelPending();
               onCreateDraft();
             }}
-            disabled={loggingOut}
             style={styles.fab}
           />
         </View>
       ) : null}
-
-      <SideMenu
-        visible={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        groups={[
-          [{ label: "Faturalar", current: true, onPress: () => {} }, ...menuSections],
-          menuSettings,
-        ]}
-        footer={{
-          label: "Çıkış",
-          onPress: handleLogout,
-          disabled: loggingOut,
-        }}
-      />
 
       {approvalTargets ? (
         <SmsApprovalModal

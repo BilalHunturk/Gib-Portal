@@ -1,24 +1,26 @@
 import React, { useMemo, useState, useEffect, useRef } from "react";
 import { StatusBar } from "expo-status-bar";
-import { View, ActivityIndicator, Text, Alert, AppState } from "react-native";
-import * as SecureStore from "expo-secure-store";
+import { View, ActivityIndicator, AppState } from "react-native";
 
 import { AppNavigator } from "./src/navigation/AppNavigator";
 import { GibService } from "./src/services/gib";
 import { initDriveBackup, requestBackup } from "./src/modules/backup/driveBackup";
 import { GuardResult, runKillSwitchCheck } from "./src/modules/killswitch/killSwitch";
-import { onImportFinished } from "./src/modules/firms/firmImporter";
+import { onImportFinished, stopImport } from "./src/modules/firms/firmImporter";
+import { clearInvoiceListCache } from "./src/modules/invoiceCache/invoiceListCache";
+import { prepareSetup } from "./src/modules/treatment/setup";
 import { DisabledScreen } from "./src/screens/DisabledScreen";
-import { ErrorBoundary } from "./src/ui";
+import { GibSessionProvider } from "./src/session/GibSession";
+import { readCredentials } from "./src/session/credentials";
+import { createSessionStore } from "./src/session/sessionStore";
+import { ErrorBoundary, colors } from "./src/ui";
 
 /** Uygulama açıkken uzaktan imha bayrağı bu aralıkla yeniden okunur. */
 const KILL_CHECK_INTERVAL_MS = 10 * 60 * 1000;
 /** Uygulama öne her gelişte değil, en fazla bu sıklıkta okunur. */
 const KILL_CHECK_MIN_GAP_MS = 20 * 1000;
 
-const REMEMBER_KEY = "gib_remember_me";
-const USERNAME_KEY = "gib_username";
-const PASSWORD_KEY = "gib_password";
+type Phase = "loading" | "locked" | "setup" | "ready";
 
 export default function App() {
   return (
@@ -30,13 +32,20 @@ export default function App() {
 
 function Root() {
   const gib = useMemo(() => new GibService(), []);
+  const session = useMemo(
+    () =>
+      createSessionStore({
+        gib,
+        readCredentials,
+        beforeLogout: async () => {
+          stopImport();
+          await clearInvoiceListCache().catch((err) => console.warn("saklanan liste silinemedi", err));
+        },
+      }),
+    [gib]
+  );
 
-  const [loggedIn, setLoggedIn] = useState(false);
-  const [loading, setLoading] = useState(true);
-  /** Açılıştaki otomatik giriş olmadıysa nedeni. */
-  const [autoLoginError, setAutoLoginError] = useState("");
-
-  const [locked, setLocked] = useState(false);
+  const [phase, setPhase] = useState<Phase>("loading");
   const lockedRef = useRef(false);
   const lastCheckRef = useRef(0);
 
@@ -44,16 +53,27 @@ function Root() {
   function applyGuard(result: GuardResult) {
     if (result === "locked" && !lockedRef.current) {
       lockedRef.current = true;
-      setLocked(true);
-      setLoggedIn(false);
-      setLoading(false);
+      setPhase("locked");
     } else if (result === "ok" && lockedRef.current) {
-      // Bayrak kapandı: veriler silindiği için yeniden giriş istenir.
+      // Bayrak kapandı: veriler silindiği için uygulama baştan kurulur.
       lockedRef.current = false;
-      setLocked(false);
-      setLoading(true);
-      autoLoginWithSavedCredentials(Promise.resolve(result));
+      setPhase("loading");
+      void open(Promise.resolve(result));
     }
+  }
+
+  /**
+   * Uygulamayı açar. GİB girişi arkada sürer, ekran onu beklemez; imha kontrolü
+   * ise beklenir ki silinecek kayıtlar bir an bile görünmesin.
+   */
+  async function open(guard: Promise<GuardResult>): Promise<void> {
+    void session.autoLogin(async () => (await guard) !== "locked" && !lockedRef.current);
+    if ((await guard) === "locked") return;
+    const { needsSetup } = await prepareSetup().catch((err) => {
+      console.warn("kurulum durumu okunamadı", err);
+      return { needsSetup: false };
+    });
+    if (!lockedRef.current) setPhase(needsSetup ? "setup" : "ready");
   }
 
   async function checkKillSwitch(): Promise<GuardResult> {
@@ -63,13 +83,11 @@ function Root() {
     return result;
   }
 
-  // Açılış: imha bayrağı ve otomatik giriş aynı anda başlar, ekran ikisi de bitince
-  // açılır. Drive yedeği yalnız kilitli değilse başlar.
+  // Açılış. Drive yedeği yalnız kilitli değilse başlar.
   useEffect(() => {
     (async () => {
-      const guard = checkKillSwitch();
-      autoLoginWithSavedCredentials(guard);
-      if ((await guard) === "locked") return;
+      await open(checkKillSwitch());
+      if (lockedRef.current) return;
       initDriveBackup()
         .then(() => requestBackup())
         .catch((err) => console.warn("Drive yedeği başlatılamadı", err));
@@ -99,62 +117,7 @@ function Root() {
     };
   }, []);
 
-  useEffect(() => {
-    // Oturum düşer ve otomatik yeniden giriş de başarısız olursa giriş ekranına dön.
-    gib.setSessionExpiredHandler(() => {
-      setLoggedIn(false);
-      setAutoLoginError("");
-      Alert.alert(
-        "Oturum sona erdi",
-        "GİB oturumunuz sona erdi. Lütfen tekrar giriş yapın."
-      );
-    });
-
-    return () => gib.setSessionExpiredHandler(null);
-  }, [gib]);
-
-  /** `guard` "kilitli" derse giriş yapılmış olsa bile hemen kapatılır. */
-  async function autoLoginWithSavedCredentials(guard: Promise<GuardResult>) {
-    let success = false;
-    let error = "";
-    try {
-      const savedRemember = await SecureStore.getItemAsync(REMEMBER_KEY);
-
-      if (savedRemember === "true") {
-        const savedUsername = await SecureStore.getItemAsync(USERNAME_KEY);
-        const savedPassword = await SecureStore.getItemAsync(PASSWORD_KEY);
-
-        if (savedUsername && savedPassword) {
-          await gib.login(savedUsername, savedPassword);
-          success = true;
-        }
-      }
-    } catch (err: any) {
-      error = err?.message || "Lütfen tekrar deneyin.";
-    }
-
-    if ((await guard) === "locked" || lockedRef.current) {
-      // Silme sürerken alınan oturum telefonda kalmasın.
-      await gib.logout().catch(() => undefined);
-      return;
-    }
-
-    setAutoLoginError(error);
-    setLoggedIn(success);
-    setLoading(false);
-  }
-
-  function handleLoggedIn() {
-    setLoggedIn(true);
-    setAutoLoginError("");
-  }
-
-  function handleLogout() {
-    setLoggedIn(false);
-    setAutoLoginError("");
-  }
-
-  if (locked) {
+  if (phase === "locked") {
     return (
       <>
         <StatusBar style="dark" />
@@ -163,22 +126,12 @@ function Root() {
     );
   }
 
-  if (loading) {
+  if (phase === "loading") {
     return (
       <>
         <StatusBar style="dark" />
-        <View
-          style={{
-            flex: 1,
-            alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: "#f4f6f8",
-          }}
-        >
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>
           <ActivityIndicator size="large" />
-          <Text style={{ marginTop: 12, color: "#666" }}>
-            Kontrol ediliyor...
-          </Text>
         </View>
       </>
     );
@@ -187,13 +140,9 @@ function Root() {
   return (
     <>
       <StatusBar style="dark" />
-      <AppNavigator
-        gib={gib}
-        loggedIn={loggedIn}
-        autoLoginError={autoLoginError}
-        onLoggedIn={handleLoggedIn}
-        onLogout={handleLogout}
-      />
+      <GibSessionProvider gib={gib} store={session}>
+        <AppNavigator needsSetup={phase === "setup"} />
+      </GibSessionProvider>
     </>
   );
 }

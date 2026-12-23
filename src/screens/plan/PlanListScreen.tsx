@@ -1,21 +1,18 @@
 import { useFocusEffect } from "@react-navigation/native";
 import dayjs from "dayjs";
-import * as Crypto from "expo-crypto";
 import React, { useCallback, useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { requestBackup } from "../../modules/backup/driveBackup";
-import { knownCustomers } from "../../modules/customers/knownCustomers";
 import { EQUIPMENT, PlacementPlan } from "../../modules/plan/plan.types";
-import { createPlan, deletePlan, initPlanTables, listPlans, savePlan } from "../../modules/plan/planDb";
+import { deletePlan, initPlanTables, listPlans } from "../../modules/plan/planDb";
 import { deletePlanFiles } from "../../modules/plan/planPdf";
 import { Button, colors, spacing } from "../../ui";
-import { ScreenHeader, styles } from "../treatment/common";
-import { TextPromptModal } from "./TextPromptModal";
+import { NewDocumentPrompt } from "../documents/NewDocumentPrompt";
+import { styles } from "../treatment/common";
 import { trLower } from "../../utils/trText";
 
-type Props = { onBack: () => void; onOpenPlan: (planId: string) => void };
+type Props = { onOpenPlan: (planId: string) => void };
 
 function equipmentSummary(plan: PlacementPlan): string {
   const all = plan.sections.flatMap((s) => s.drawing.equipment);
@@ -23,10 +20,9 @@ function equipmentSummary(plan: PlacementPlan): string {
   return parts.length ? parts.map((x) => `${x.n} ${x.ad}`).join(" · ") : "Henüz ekipman yok";
 }
 
-export function PlanListScreen({ onBack, onOpenPlan }: Props) {
-  const insets = useSafeAreaInsets();
+/** Belgeler sekmesinin risk analizi bölümü. */
+export function PlanListScreen({ onOpenPlan }: Props) {
   const [plans, setPlans] = useState<PlacementPlan[]>([]);
-  const [customers, setCustomers] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
 
@@ -34,7 +30,6 @@ export function PlanListScreen({ onBack, onOpenPlan }: Props) {
     await initPlanTables();
     setPlans(await listPlans());
     requestBackup(); // düzenlemeden dönüşte de buradan geçilir
-    setCustomers(await knownCustomers().catch(() => []));
   }, []);
 
   useFocusEffect(
@@ -47,17 +42,6 @@ export function PlanListScreen({ onBack, onOpenPlan }: Props) {
     const q = trLower(query.trim());
     return plans.filter((p) => trLower(p.musteriAdi).includes(q));
   }, [plans, query]);
-
-  async function create(musteriAdi: string) {
-    setCreating(false);
-    try {
-      const plan = createPlan(Crypto.randomUUID(), musteriAdi, new Date());
-      await savePlan(plan);
-      onOpenPlan(plan.id);
-    } catch (err: any) {
-      Alert.alert("Plan oluşturulamadı", err?.message ?? String(err));
-    }
-  }
 
   function confirmDelete(plan: PlacementPlan) {
     Alert.alert("Planı sil", `"${plan.musteriAdi}" planı, risk tablosu${plan.pdfs?.length ? ` ve ${plan.pdfs.length} PDF'i` : ""} kalıcı olarak silinecek. Bu işlem geri alınamaz.`, [
@@ -76,9 +60,7 @@ export function PlanListScreen({ onBack, onOpenPlan }: Props) {
   }
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
-      <ScreenHeader title="Risk Analizi ve Kroki" subtitle={`${plans.length} plan`} onBack={onBack} />
-
+    <View style={styles.screen}>
       <FlatList
         data={visible}
         keyExtractor={(p) => p.id}
@@ -110,25 +92,16 @@ export function PlanListScreen({ onBack, onOpenPlan }: Props) {
         )}
         ListEmptyComponent={
           <Text style={[styles.muted, { textAlign: "center", marginTop: spacing.xl }]}>
-            {plans.length ? "Aramaya uyan plan yok." : "Henüz plan yok. İlk planı çizin."}
+            {plans.length ? "Aramaya uyan plan yok." : "Henüz risk analizi yok. İlk krokiyi çizin."}
           </Text>
         }
       />
 
-      <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
-        <Button title="+ Yeni plan" onPress={() => setCreating(true)} flex />
+      <View style={[styles.bottomBar, { bottom: spacing.lg }]}>
+        <Button title="+ Yeni risk analizi" onPress={() => setCreating(true)} flex />
       </View>
 
-      <TextPromptModal
-        visible={creating}
-        title="Hangi müşteri için?"
-        placeholder="Müşteri adı"
-        confirmTitle="Çizime başla"
-        suggestions={customers}
-        filterSuggestions
-        onClose={() => setCreating(false)}
-        onSubmit={create}
-      />
+      <NewDocumentPrompt kind={creating ? "plan" : null} onClose={() => setCreating(false)} onOpenPlan={onOpenPlan} />
     </View>
   );
 }

@@ -183,3 +183,12 @@ describe("buildTreatmentFormHtml", () => {
     expect(buildTreatmentFormHtml(signedForm(), profile())).toContain(UZEM_NOTE);
   });
 });
+
+it("başka firmanın formunda gömülü antet yerine firma adı ve EK-1 yazar", () => {
+  const html = buildTreatmentFormHtml(
+    signedForm({ firmSnapshot: profile({ firmaAdi: "Temiz Ev İlaçlama" }) }),
+    profile()
+  );
+  expect(html).not.toContain(ANTET_JPEG);
+  expect(html).toContain('<div class="letterhead"><b>Temiz Ev İlaçlama</b><span>EK-1</span></div>');
+});

@@ -4,35 +4,67 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Alert, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { formatTreatmentDateRange, formatTrDate } from "../../modules/treatment/formHtml";
 import type { SavedBuyer } from "../../modules/buyers/buyer.types";
 import type { FirmAddress, FirmField } from "../../modules/firms/firm.types";
 import { firmToBuyer } from "../../modules/firms/firmBuyer";
 import { getFirm, initFirmTables, retryDetails, saveAddress, updateFirm } from "../../modules/firms/firmDb";
 import { startImport, useImportState } from "../../modules/firms/firmImporter";
-import { formatTrDate } from "../../modules/treatment/formHtml";
-import type { GibService } from "../../services/gib";
+import { FirmDocuments, documentsOf } from "../../modules/firms/firmDocuments";
+import { initOfferTables, listOffers } from "../../modules/offer/offerDb";
+import { initPlanTables, listPlans } from "../../modules/plan/planDb";
+import { sortForms } from "../../modules/treatment/formSearch";
+import { initTreatmentTables, listForms } from "../../modules/treatment/treatmentDb";
+import type { TreatmentForm } from "../../modules/treatment/treatment.types";
+import { useGib } from "../../session/GibSession";
 import { Button, colors, spacing } from "../../ui";
+import { statusBadge } from "../treatment/TreatmentArchiveScreen";
 import { ScreenHeader, Section, styles } from "../treatment/common";
 import { EditSheet } from "./EditSheet";
 import { mapLink, telLink } from "./firmLinks";
 
 type Props = {
-  gib: GibService;
   firmId: string;
   onBack: () => void;
   onCreateInvoice: (buyer: SavedBuyer) => void;
   onCreateForm: (buyer: SavedBuyer) => void;
   onCreateOffer: (musteriAdi: string, yer: string) => void;
+  onCreatePlan: (musteriAdi: string) => void;
+  onOpenForm: (form: TreatmentForm) => void;
+  onOpenPlan: (planId: string) => void;
+  onOpenOffer: (offerId: string) => void;
 };
 
-type Loaded = NonNullable<Awaited<ReturnType<typeof getFirm>>>;
+type Loaded = NonNullable<Awaited<ReturnType<typeof getFirm>>> & { documents: FirmDocuments };
 type Editing = { kind: "firm" } | { kind: "address"; address: FirmAddress | null } | null;
 
 const addressText = (a: FirmAddress) => [a.adres, a.ilce, a.sehir].filter(Boolean).join(", ");
-/** Faturalar uzun olabilir; ilk açılışta bu kadarı görünür. */
-const FIRST_INVOICES = 12;
+/** Listeler uzun olabilir; ilk açılışta bu kadarı görünür. */
+const FIRST_INVOICES = 6;
+const FIRST_DOCUMENTS = 4;
 
-export function FirmScreen({ gib, firmId, onBack, onCreateInvoice, onCreateForm, onCreateOffer }: Props) {
+async function loadFirm(firmId: string): Promise<Loaded | null> {
+  await initFirmTables();
+  const found = await getFirm(firmId);
+  if (!found) return null;
+  await Promise.all([initTreatmentTables(), initPlanTables(), initOfferTables()]);
+  const [forms, plans, offers] = await Promise.all([listForms(), listPlans(), listOffers()]);
+  const names = found.invoices.map((i) => i.ad);
+  return { ...found, documents: documentsOf(found.firm, names, { forms: sortForms(forms), plans, offers }) };
+}
+
+export function FirmScreen({
+  firmId,
+  onBack,
+  onCreateInvoice,
+  onCreateForm,
+  onCreateOffer,
+  onCreatePlan,
+  onOpenForm,
+  onOpenPlan,
+  onOpenOffer,
+}: Props) {
+  const { gib, requireGib } = useGib();
   const insets = useSafeAreaInsets();
   const importing = useImportState().calisiyor;
   const [data, setData] = useState<Loaded | null>(null);
@@ -41,8 +73,7 @@ export function FirmScreen({ gib, firmId, onBack, onCreateInvoice, onCreateForm,
   const [showAll, setShowAll] = useState(false);
 
   const load = useCallback(() => {
-    initFirmTables()
-      .then(() => getFirm(firmId))
+    loadFirm(firmId)
       .then(setData)
       .catch((err) => Alert.alert("Firma okunamadı", String(err?.message ?? err)));
   }, [firmId]);
@@ -58,7 +89,7 @@ export function FirmScreen({ gib, firmId, onBack, onCreateInvoice, onCreateForm,
     );
   }
 
-  const { firm, addresses, invoices } = data;
+  const { firm, addresses, invoices, documents } = data;
   const selected = addresses.find((a) => a.id === selectedId) ?? addresses[0];
 
   /** Seçili adresle fatura ya da form açmak için alıcı. */
@@ -124,10 +155,18 @@ export function FirmScreen({ gib, firmId, onBack, onCreateInvoice, onCreateForm,
 
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.row}>
-          <Button title="Fatura kes" onPress={() => onCreateInvoice(buyer())} flex />
-          <Button title="İlaçlama formu" variant="secondary" onPress={() => onCreateForm(buyer())} flex />
+          <Button title="+ İlaçlama formu" onPress={() => onCreateForm(buyer())} flex />
+          <Button title="+ Fatura" variant="secondary" onPress={() => onCreateInvoice(buyer())} flex />
         </View>
-        <Button title="Teklif hazırla" variant="secondary" onPress={() => onCreateOffer(firm.ad, selected ? addressText(selected) : "")} />
+        <View style={styles.row}>
+          <Button title="+ Risk analizi" variant="secondary" onPress={() => onCreatePlan(firm.ad)} flex />
+          <Button
+            title="+ Teklif"
+            variant="secondary"
+            onPress={() => onCreateOffer(firm.ad, selected ? addressText(selected) : "")}
+            flex
+          />
+        </View>
 
         <Section title="İletişim">
           <Text style={styles.muted}>{firm.telefon || "Telefon yazılmamış"}</Text>
@@ -173,7 +212,7 @@ export function FirmScreen({ gib, firmId, onBack, onCreateInvoice, onCreateForm,
           {firm.ayrintiDurumu === "alinamadi" ? (
             <View style={styles.row}>
               <Text style={[styles.muted, { flex: 1 }]}>Adres alınamadı.</Text>
-              <Button title="Yeniden dene" variant="secondary" size="sm" loading={importing} onPress={retryAddress} />
+              <Button title="Yeniden dene" variant="secondary" size="sm" loading={importing} onPress={() => requireGib(retryAddress)} />
             </View>
           ) : null}
           <View style={styles.row}>
@@ -195,6 +234,26 @@ export function FirmScreen({ gib, firmId, onBack, onCreateInvoice, onCreateForm,
             />
           </View>
         </Section>
+
+        <DocumentSection
+          title="İlaçlama formları"
+          items={documents.forms}
+          text={(f) => `${formatTreatmentDateRange(f.tarih, f.bitisTarihi)}${f.formNo ? ` · ${f.formNo}` : ""}`}
+          right={statusBadge}
+          onOpen={onOpenForm}
+        />
+        <DocumentSection
+          title="Risk analizleri"
+          items={documents.plans}
+          text={(p) => `${formatTrDate(p.belge?.tarih ?? p.updatedAt.slice(0, 10))} · ${p.belge?.no ?? "PDF hazırlanmadı"}`}
+          onOpen={(p) => onOpenPlan(p.id)}
+        />
+        <DocumentSection
+          title="Teklifler"
+          items={documents.offers}
+          text={(o) => `${formatTrDate(o.tarih)} · ${o.no ?? "Hazırlanıyor"}`}
+          onOpen={(o) => onOpenOffer(o.id)}
+        />
 
         <Section title={`Faturalar (${firm.faturaSayisi})`}>
           {invoices.length === 0 ? (
@@ -239,5 +298,43 @@ export function FirmScreen({ gib, firmId, onBack, onCreateInvoice, onCreateForm,
         />
       ) : null}
     </View>
+  );
+}
+
+/** Firmanın bir tür belgesi; hiç yoksa bölüm görünmez. */
+function DocumentSection<T extends { id: string }>({
+  title,
+  items,
+  text,
+  right,
+  onOpen,
+}: {
+  title: string;
+  items: T[];
+  text: (item: T) => string;
+  right?: (item: T) => React.ReactNode;
+  onOpen: (item: T) => void;
+}) {
+  const [showAll, setShowAll] = useState(false);
+  if (!items.length) return null;
+  const shown = showAll ? items : items.slice(0, FIRST_DOCUMENTS);
+  return (
+    <Section title={`${title} (${items.length})`}>
+      {shown.map((item) => (
+        <Pressable
+          key={item.id}
+          style={[styles.row, { justifyContent: "space-between", minHeight: 40 }]}
+          onPress={() => onOpen(item)}
+          accessibilityRole="button"
+        >
+          <Text style={{ color: colors.text, flex: 1 }}>{text(item)}</Text>
+          {right ? <View style={{ alignSelf: "center" }}>{right(item)}</View> : null}
+          <Text style={styles.muted}>›</Text>
+        </Pressable>
+      ))}
+      {shown.length < items.length ? (
+        <Button title={`Tümünü göster (${items.length})`} variant="ghost" size="sm" onPress={() => setShowAll(true)} />
+      ) : null}
+    </Section>
   );
 }

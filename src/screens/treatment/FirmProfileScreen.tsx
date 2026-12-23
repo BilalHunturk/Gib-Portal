@@ -16,7 +16,7 @@ import {
   saveFirmProfile,
   setSetting,
 } from "../../modules/treatment/treatmentDb";
-import { DEFAULT_PROFILE } from "../../modules/treatment/defaultProfile";
+import { EMPTY_PROFILE } from "../../modules/treatment/defaultProfile";
 import type { Biocide, FirmProfile } from "../../modules/treatment/treatment.types";
 import { Button, Field, spacing } from "../../ui";
 import { EditableChipList, ScreenHeader, Section, styles } from "./common";
@@ -38,11 +38,15 @@ const EMPTY_BIOCIDE: Omit<Biocide, "id"> = {
   ambalajMiktari: "",
 };
 
-type Props = { onBack: () => void };
+type Props = {
+  onBack: () => void;
+  /** İlk kurulumda: geri yerine "sonra" ve yedekten getirme seçenekleri. */
+  setup?: { onSkip: () => void; onRestore: () => void };
+};
 
-export function FirmProfileScreen({ onBack }: Props) {
+export function FirmProfileScreen({ onBack, setup }: Props) {
   const insets = useSafeAreaInsets();
-  const [profile, setProfile] = useState<FirmProfile>(DEFAULT_PROFILE);
+  const [profile, setProfile] = useState<FirmProfile>(EMPTY_PROFILE);
   const [biocides, setBiocides] = useState<Biocide[]>([]);
   const [zararlilar, setZararlilar] = useState<string[]>([]);
   const [oneriler, setOneriler] = useState<string[]>([]);
@@ -91,6 +95,10 @@ export function FirmProfileScreen({ onBack }: Props) {
   }
 
   async function save() {
+    if (!profile.firmaAdi.trim()) {
+      Alert.alert("Firma adı eksik", "Belgelerde görünecek firma adını yazın.");
+      return;
+    }
     setSaving(true);
     try {
       await saveFirmProfile(profile);
@@ -131,9 +139,19 @@ export function FirmProfileScreen({ onBack }: Props) {
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
-      <ScreenHeader title="Firma Ayarları" subtitle="Ek-1 formunda her seferinde aynı kalan bilgiler" onBack={onBack} />
+      {setup ? (
+        <ScreenHeader title="Hoş geldiniz" subtitle="Belgelerinizde görünecek firma bilgilerini bir kez yazın" />
+      ) : (
+        <ScreenHeader title="Firma Ayarları" subtitle="Belgelerde her seferinde aynı kalan bilgiler" onBack={onBack} />
+      )}
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {setup ? (
+          <Section title="Bu uygulamayı daha önce kullandınız mı?">
+            <Text style={styles.muted}>Google Drive yedeğiniz varsa bilgileriniz ve formlarınız oradan gelir.</Text>
+            <Button title="Yedekten getir" variant="secondary" size="sm" onPress={setup.onRestore} />
+          </Section>
+        ) : null}
         <Section title="Firma bilgileri">
           <Field label="Uygulamayı yapan firma adı" value={profile.firmaAdi} onChangeText={set("firmaAdi")} />
           <Field label="Açık adresi" value={profile.adres} onChangeText={set("adres")} multiline />
@@ -219,6 +237,7 @@ export function FirmProfileScreen({ onBack }: Props) {
       </ScrollView>
 
       <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
+        {setup ? <Button title="Sonra" variant="ghost" onPress={setup.onSkip} disabled={saving} /> : null}
         <Button title="Kaydet" onPress={save} loading={saving} flex />
       </View>
 

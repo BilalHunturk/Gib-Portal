@@ -29,11 +29,16 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const blank = (value: string | undefined) => !value || !value.trim();
 
+/** Ek-1 formunun zorunlu firma alanları dolu mu? */
+export function isProfileComplete(p: FirmProfile | null): p is FirmProfile {
+  return Boolean(p) && ![p!.firmaAdi, p!.adres, p!.mesulMudur, p!.izinTarihi, p!.izinSayisi, p!.ekipSorumlusu].some(blank);
+}
+
 /** Formun imzaya geçmeden önce dolması gereken alanları (imza hariç). */
 export function validateForDraft(form: TreatmentForm, profile: FirmProfile | null): FormErrors {
   const errors: FormErrors = {};
 
-  if (!profile || [profile.firmaAdi, profile.adres, profile.mesulMudur, profile.izinTarihi, profile.izinSayisi, profile.ekipSorumlusu].some(blank)) {
+  if (!isProfileComplete(profile)) {
     errors.firmProfile = "Firma bilgileri eksik (izin tarih/sayı, mesul müdür…)";
   }
   if (blank(form.musteriAdi)) errors.musteri = REQUIRED;

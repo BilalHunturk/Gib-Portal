@@ -17,8 +17,7 @@ export const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "flex-start",
-    paddingLeft: spacing.sm,
-    paddingRight: spacing.lg,
+    paddingHorizontal: spacing.lg,
     paddingBottom: spacing.md,
     gap: spacing.xs,
   },
@@ -33,23 +32,6 @@ export const styles = StyleSheet.create({
   },
   envBadge: {
     alignSelf: "center",
-  },
-  menuButton: {
-    width: touchTarget,
-    height: touchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 5,
-    borderRadius: radius.md,
-  },
-  menuButtonPressed: {
-    backgroundColor: colors.primarySoft,
-  },
-  menuBar: {
-    width: 22,
-    height: 2.5,
-    borderRadius: 2,
-    backgroundColor: colors.text,
   },
   title: {
     fontSize: 28,

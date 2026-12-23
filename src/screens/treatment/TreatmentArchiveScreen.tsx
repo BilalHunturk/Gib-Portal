@@ -1,8 +1,9 @@
 import { useFocusEffect } from "@react-navigation/native";
+import dayjs from "dayjs";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { UNINVOICED_DAYS, isUninvoiced, isUnsigned } from "../../modules/home/homeSummary";
 import type { FormBackupState } from "../../modules/backup/backupPlan";
 import { backupStates, initDriveBackup, requestBackup, subscribeBackupStatus } from "../../modules/backup/driveBackup";
 import { formatTreatmentDateRange } from "../../modules/treatment/formHtml";
@@ -10,30 +11,31 @@ import { deleteFormPdf, ensureFormPdf } from "../../modules/treatment/formPdf";
 import { matchesFormQuery, sortForms } from "../../modules/treatment/formSearch";
 import { deleteForm, getFirmProfile, getForm, initTreatmentTables, listForms, saveForm } from "../../modules/treatment/treatmentDb";
 import type { TreatmentForm } from "../../modules/treatment/treatment.types";
-import { Badge, Button, colors, spacing } from "../../ui";
+import { Badge, Button, SegmentedControl, colors, spacing } from "../../ui";
 import { openPdfFile, sharePdfFile } from "../../utils/pdfActions";
-import { ScreenHeader, styles } from "./common";
+import { styles } from "./common";
+
+export type FormFilter = "all" | "unsigned" | "uninvoiced";
 
 type Props = {
-  onBack: () => void;
+  filter: FormFilter;
+  onFilterChange: (filter: FormFilter) => void;
   onNewForm: () => void;
   onEditDraft: (formId: string) => void;
   onOpenSigned: (formId: string) => void;
   onCutInvoice: (formId: string) => void;
-  onOpenProfile: () => void;
-  onOpenBackup: () => void;
   /** Formun bilgileriyle yeni taslak: "copy" yeni tarihli iş, "correction" düzeltme. */
   onCopy: (formId: string, mode: "copy" | "correction") => void;
 };
 
-function statusBadge(form: TreatmentForm) {
+export function statusBadge(form: TreatmentForm) {
   if (form.status === "draft") return <Badge label="Taslak" tone="warning" />;
   if (form.status === "cancelled") return <Badge label="İptal edildi" tone="danger" />;
   return <Badge label={form.invoiceEttn ? "İmzalı · Faturalı" : "İmzalı"} tone="success" />;
 }
 
-export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenSigned, onCutInvoice, onOpenProfile, onOpenBackup, onCopy }: Props) {
-  const insets = useSafeAreaInsets();
+/** Belgeler sekmesinin ilaçlama formları bölümü. */
+export function TreatmentArchiveScreen({ filter, onFilterChange, onNewForm, onEditDraft, onOpenSigned, onCutInvoice, onCopy }: Props) {
   const [forms, setForms] = useState<TreatmentForm[]>([]);
   const [query, setQuery] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -67,7 +69,15 @@ export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenS
     });
   }, [forms]);
 
-  const visible = useMemo(() => sortForms(forms.filter((f) => matchesFormQuery(f, query))), [forms, query]);
+  const today = dayjs().format("YYYY-MM-DD");
+  const groups = useMemo<Record<FormFilter, TreatmentForm[]>>(
+    () => ({ all: forms, unsigned: forms.filter(isUnsigned), uninvoiced: forms.filter((f) => isUninvoiced(f, today)) }),
+    [forms, today]
+  );
+  const visible = useMemo(
+    () => sortForms(groups[filter].filter((f) => matchesFormQuery(f, query))),
+    [groups, filter, query]
+  );
 
   async function withPdf(listed: TreatmentForm, action: (path: string) => Promise<void>) {
     setBusyId(listed.id);
@@ -193,23 +203,7 @@ export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenS
   }
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
-      <ScreenHeader
-        title="İlaçlama Formları"
-        subtitle={`${forms.length} form`}
-        onBack={onBack}
-        right={
-          <View style={{ alignItems: "flex-end", gap: spacing.xs }}>
-            <Pressable onPress={onOpenProfile} hitSlop={8}>
-              <Text style={{ color: colors.primary, fontWeight: "700" }}>Firma ayarları</Text>
-            </Pressable>
-            <Pressable onPress={onOpenBackup} hitSlop={8}>
-              <Text style={{ color: colors.primary, fontWeight: "700" }}>Drive yedeği</Text>
-            </Pressable>
-          </View>
-        }
-      />
-
+    <View style={styles.screen}>
       <FlatList
         data={visible}
         keyExtractor={(f) => f.id}
@@ -217,23 +211,43 @@ export function TreatmentArchiveScreen({ onBack, onNewForm, onEditDraft, onOpenS
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
-          <TextInput
-            style={styles.input}
-            placeholder="Müşteri, VKN, form no veya tarih ara"
-            placeholderTextColor={colors.textSubtle}
-            value={query}
-            onChangeText={setQuery}
-            autoCorrect={false}
-          />
+          <View style={{ gap: spacing.md }}>
+            <TextInput
+              style={styles.input}
+              placeholder="Müşteri, VKN, form no veya tarih ara"
+              placeholderTextColor={colors.textSubtle}
+              value={query}
+              onChangeText={setQuery}
+              autoCorrect={false}
+            />
+            {forms.length ? (
+              <SegmentedControl<FormFilter>
+                compact
+                options={[
+                  { value: "all", label: `Tümü (${forms.length})` },
+                  { value: "unsigned", label: `İmzasız (${groups.unsigned.length})` },
+                  { value: "uninvoiced", label: `Faturasız (${groups.uninvoiced.length})` },
+                ]}
+                value={filter}
+                onChange={onFilterChange}
+              />
+            ) : null}
+          </View>
         }
         ListEmptyComponent={
           <Text style={[styles.muted, { textAlign: "center", marginTop: spacing.xl }]}>
-            {forms.length ? "Aramaya uyan form yok." : "Henüz form yok. İlk ilaçlama formunu oluşturun."}
+            {!forms.length
+              ? "Henüz form yok. İlk ilaçlama formunu oluşturun."
+              : query.trim()
+                ? "Aramaya uyan form yok."
+                : filter === "unsigned"
+                  ? "İmza bekleyen form yok."
+                  : `Son ${UNINVOICED_DAYS} günde faturası kesilmemiş form yok.`}
           </Text>
         }
       />
 
-      <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
+      <View style={[styles.bottomBar, { bottom: spacing.lg }]}>
         <Button title="+ Yeni ilaçlama formu" onPress={onNewForm} flex />
       </View>
     </View>

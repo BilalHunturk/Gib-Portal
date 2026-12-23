@@ -9,11 +9,11 @@ import { initFirmTables, listFirms, retryDetails } from "../../modules/firms/fir
 import { ImportState, countMissingWeeks, startImport, stopImport, useImportState } from "../../modules/firms/firmImporter";
 import { isRecent, matchesFirm } from "../../modules/firms/firmRules";
 import { formatTrDate } from "../../modules/treatment/formHtml";
-import type { GibService } from "../../services/gib";
+import { useGib } from "../../session/GibSession";
 import { Button, SegmentedControl, colors, spacing } from "../../ui";
 import { ScreenHeader, styles } from "../treatment/common";
 
-type Props = { gib: GibService; onBack: () => void; onOpenFirm: (firmId: string) => void };
+type Props = { onOpenFirm: (firmId: string) => void };
 type Filter = "all" | "recent" | "old";
 
 /** Aktarım sürerken liste bu kadar adımda bir tazelenir. */
@@ -25,13 +25,14 @@ function progressText({ asama, biten, toplam }: ImportState): string {
 }
 
 function stopReason({ sonuc, mesaj }: ImportState): string | null {
-  if (sonuc === "oturum") return "GİB oturumu kapandı. Çıkış yapıp yeniden giriş yapın, sonra devam edin.";
+  if (sonuc === "oturum") return "GİB oturumu kapandı. Devam ederken yeniden giriş yapmanız istenir.";
   if (sonuc === "gib-hatasi") return `GİB art arda cevap vermedi, aktarım durdu. Biraz sonra devam edin.${mesaj ? `\n(${mesaj})` : ""}`;
   if (sonuc === "hata") return `Aktarım durdu: ${mesaj ?? "bilinmeyen hata"}`;
   return null;
 }
 
-export function FirmListScreen({ gib, onBack, onOpenFirm }: Props) {
+export function FirmListScreen({ onOpenFirm }: Props) {
+  const { gib, requireGib } = useGib();
   const insets = useSafeAreaInsets();
   const importState = useImportState();
   const [records, setRecords] = useState<FirmRecord[] | null>(null);
@@ -65,7 +66,9 @@ export function FirmListScreen({ gib, onBack, onOpenFirm }: Props) {
   const waiting = all.filter((r) => r.firm.ayrintiDurumu === "bekliyor").length;
   const failed = all.filter((r) => r.firm.ayrintiDurumu === "alinamadi").length;
 
-  async function start(retryFailed = false) {
+  const start = (retryFailed = false) => requireGib(() => void runImport(retryFailed));
+
+  async function runImport(retryFailed: boolean) {
     try {
       if (retryFailed) await retryDetails();
       await startImport(gib);
@@ -125,7 +128,6 @@ export function FirmListScreen({ gib, onBack, onOpenFirm }: Props) {
       <ScreenHeader
         title="Firmalar"
         subtitle={all.length ? `${all.length} firma` : undefined}
-        onBack={onBack}
         right={
           all.length && !importState.calisiyor && !missingWeeks && !waiting ? (
             <Button title="Yenile" variant="secondary" size="sm" onPress={() => start()} />

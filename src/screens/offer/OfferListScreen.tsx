@@ -1,27 +1,23 @@
 import { useFocusEffect } from "@react-navigation/native";
 import React, { useCallback, useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { requestBackup } from "../../modules/backup/driveBackup";
-import { knownCustomers } from "../../modules/customers/knownCustomers";
-import { startOffer } from "../../modules/offer/newOffer";
 import type { Offer } from "../../modules/offer/offer.types";
 import { deleteOffer, initOfferTables, listOffers } from "../../modules/offer/offerDb";
 import { priceOf } from "../../modules/offer/offerRules";
 import { formatTrDate } from "../../modules/treatment/formHtml";
 import { Button, colors, spacing } from "../../ui";
 import { formatTrMoney } from "../../utils/money";
-import { TextPromptModal } from "../plan/TextPromptModal";
-import { ScreenHeader, styles } from "../treatment/common";
+import { NewDocumentPrompt } from "../documents/NewDocumentPrompt";
+import { styles } from "../treatment/common";
 import { trLower } from "../../utils/trText";
 
-type Props = { onBack: () => void; onOpenOffer: (offerId: string) => void; onOpenText: () => void };
+type Props = { onOpenOffer: (offerId: string) => void };
 
-export function OfferListScreen({ onBack, onOpenOffer, onOpenText }: Props) {
-  const insets = useSafeAreaInsets();
+/** Belgeler sekmesinin teklif bölümü. */
+export function OfferListScreen({ onOpenOffer }: Props) {
   const [offers, setOffers] = useState<Offer[]>([]);
-  const [customers, setCustomers] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
 
@@ -29,7 +25,6 @@ export function OfferListScreen({ onBack, onOpenOffer, onOpenText }: Props) {
     await initOfferTables();
     setOffers(await listOffers());
     requestBackup(); // düzenlemeden dönüşte de buradan geçilir
-    setCustomers(await knownCustomers().catch(() => []));
   }, []);
 
   useFocusEffect(
@@ -42,15 +37,6 @@ export function OfferListScreen({ onBack, onOpenOffer, onOpenText }: Props) {
     const q = trLower(query.trim());
     return offers.filter((o) => trLower(`${o.musteriAdi} ${o.no ?? ""}`).includes(q));
   }, [offers, query]);
-
-  async function create(musteriAdi: string) {
-    setCreating(false);
-    try {
-      onOpenOffer((await startOffer(musteriAdi)).id);
-    } catch (err: any) {
-      Alert.alert("Teklif oluşturulamadı", err?.message ?? String(err));
-    }
-  }
 
   function confirmDelete(offer: Offer) {
     Alert.alert("Teklifi sil", `"${offer.musteriAdi}" teklifi kalıcı olarak silinecek. Bu işlem geri alınamaz.`, [
@@ -68,14 +54,7 @@ export function OfferListScreen({ onBack, onOpenOffer, onOpenText }: Props) {
   }
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
-      <ScreenHeader
-        title="Teklifler"
-        subtitle={`${offers.length} teklif`}
-        onBack={onBack}
-        right={<Button title="Teklif metni" variant="ghost" size="sm" onPress={onOpenText} />}
-      />
-
+    <View style={styles.screen}>
       <FlatList
         data={visible}
         keyExtractor={(o) => o.id}
@@ -117,20 +96,11 @@ export function OfferListScreen({ onBack, onOpenOffer, onOpenText }: Props) {
         }
       />
 
-      <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
+      <View style={[styles.bottomBar, { bottom: spacing.lg }]}>
         <Button title="+ Yeni teklif" onPress={() => setCreating(true)} flex />
       </View>
 
-      <TextPromptModal
-        visible={creating}
-        title="Hangi müşteri için?"
-        placeholder="Müşteri adı"
-        confirmTitle="Teklifi hazırla"
-        suggestions={customers}
-        filterSuggestions
-        onClose={() => setCreating(false)}
-        onSubmit={create}
-      />
+      <NewDocumentPrompt kind={creating ? "offer" : null} onClose={() => setCreating(false)} onOpenOffer={onOpenOffer} />
     </View>
   );
 }

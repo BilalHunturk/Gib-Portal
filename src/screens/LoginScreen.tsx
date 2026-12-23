@@ -11,23 +11,22 @@ import {
   TextInput,
   View,
 } from "react-native";
-import * as SecureStore from "expo-secure-store";
 
 import { GibService } from "../services/gib";
-import { Button, EnvBadge, Field, colors, radius, spacing, typography } from "../ui";
-
-const REMEMBER_KEY = "gib_remember_me";
-const USERNAME_KEY = "gib_username";
-const PASSWORD_KEY = "gib_password";
+import { readCredentials, writeCredentials } from "../session/credentials";
+import { Button, EnvBadge, Field, colors, radius, spacing, typography, useKeyboardInset } from "../ui";
 
 type Props = {
   gib: GibService;
   onLoggedIn: () => void;
   /** Açılıştaki otomatik giriş olmadıysa nedeni. */
   autoLoginError?: string;
+  /** Pencere olarak açıldıysa girmeden kapatır. */
+  onCancel?: () => void;
 };
 
-export function LoginScreen({ gib, onLoggedIn, autoLoginError }: Props) {
+export function LoginScreen({ gib, onLoggedIn, autoLoginError, onCancel }: Props) {
+  const keyboardInset = useKeyboardInset();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -49,28 +48,14 @@ export function LoginScreen({ gib, onLoggedIn, autoLoginError }: Props) {
 
   async function loadSavedCredentialsForDisplay() {
     try {
-      const savedRemember = await SecureStore.getItemAsync(REMEMBER_KEY);
-      if (savedRemember === "true") {
-        const savedUsername = await SecureStore.getItemAsync(USERNAME_KEY);
-        const savedPassword = await SecureStore.getItemAsync(PASSWORD_KEY);
+      const saved = await readCredentials();
+      if (saved) {
         setRememberMe(true);
-        setUsername(savedUsername ?? "");
-        setPassword(savedPassword ?? "");
+        setUsername(saved.username);
+        setPassword(saved.password);
       }
     } catch {
       // Kayıtlı bilgi okunamazsa kullanıcı elle girer.
-    }
-  }
-
-  async function saveCredentialsIfNeeded() {
-    if (rememberMe) {
-      await SecureStore.setItemAsync(REMEMBER_KEY, "true");
-      await SecureStore.setItemAsync(USERNAME_KEY, username.trim());
-      await SecureStore.setItemAsync(PASSWORD_KEY, password.trim());
-    } else {
-      await SecureStore.deleteItemAsync(REMEMBER_KEY);
-      await SecureStore.deleteItemAsync(USERNAME_KEY);
-      await SecureStore.deleteItemAsync(PASSWORD_KEY);
     }
   }
 
@@ -85,7 +70,7 @@ export function LoginScreen({ gib, onLoggedIn, autoLoginError }: Props) {
     try {
       setLoading(true);
       await gib.login(username.trim(), password.trim());
-      await saveCredentialsIfNeeded();
+      await writeCredentials(rememberMe ? { username: username.trim(), password: password.trim() } : null);
       onLoggedIn();
     } catch (err: any) {
       setError(err?.message ?? "Giriş sırasında hata oluştu.");
@@ -100,14 +85,14 @@ export function LoginScreen({ gib, onLoggedIn, autoLoginError }: Props) {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[styles.container, Platform.OS === "android" && keyboardInset > 0 && { paddingBottom: spacing.xl + keyboardInset }]}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.brand}>
           <Image source={require("../../assets/icon.png")} style={styles.logo} />
-          <Text style={styles.title}>GİB Fatura</Text>
+          <Text style={styles.title}>GİB girişi</Text>
           <Text style={styles.subtitle}>
-            e-Arşiv faturalarınızı cepten kesin, PDF olarak paylaşın ve SMS ile onaylayın.
+            Fatura kesmek ve faturaları görmek için e-Arşiv portal bilgilerinizi yazın. Formlar, risk analizleri ve teklifler girişsiz çalışır.
           </Text>
           <EnvBadge style={styles.centered} />
         </View>
@@ -175,6 +160,7 @@ export function LoginScreen({ gib, onLoggedIn, autoLoginError }: Props) {
           ) : null}
 
           <Button title="Giriş yap" onPress={handleLogin} loading={loading} />
+          {onCancel ? <Button title="Vazgeç" variant="ghost" onPress={onCancel} disabled={loading} /> : null}
         </View>
 
         <Text style={styles.footer}>

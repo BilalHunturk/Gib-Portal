@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "GİB Portal",
+    "name": "İlaçlama Defteri",
     "slug": "gib-portal",
     "version": "1.2.1",
     "orientation": "portrait",
@@ -15,7 +15,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.gibportal",
       "infoPlist": {
-        "NSLocalizedDescription": "GİB e-Arşiv Portal uygulaması"
+        "NSLocalizedDescription": "İlaçlama formu, risk analizi, teklif ve e-Arşiv fatura uygulaması"
       }
     },
     "android": {

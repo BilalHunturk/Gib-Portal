@@ -20,7 +20,7 @@ jest.mock("expo-file-system/legacy", () => ({
 }));
 jest.mock("expo-print", () => ({ printToFileAsync: (options: unknown) => mockPrint(options) }));
 
-import { DEFAULT_PROFILE } from "../../treatment/defaultProfile";
+import { LEGACY_PROFILE } from "../../treatment/defaultProfile";
 import { createPlan } from "../planDb";
 import { contentKey, nextReviewDate, toIsoDate, validYetkili } from "../planDocument";
 import { addEquipment, addLabel, emptyDrawing, finishChain, tapWall } from "../planDrawing";
@@ -32,7 +32,7 @@ import { EQUIPMENT_ICON, iconTransform, labelLines } from "../planShapes";
 
 const day = (iso: string) => new Date(`${iso}T09:00:00`);
 const IMZA = "data:image/png;base64,QUJD";
-const firm = { ...DEFAULT_PROFILE, ekipSorumlusuImzaPng: IMZA };
+const firm = { ...LEGACY_PROFILE, ekipSorumlusuImzaPng: IMZA };
 
 function samplePlan(): PlacementPlan {
   let d = emptyDrawing();

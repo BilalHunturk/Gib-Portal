@@ -1,4 +1,5 @@
 import { ANTET_JPEG } from "./antetImage";
+import { isLegacyFirm } from "./defaultProfile";
 import type { FirmProfile, TreatmentForm, UygulamaSekli, YerTuru } from "./treatment.types";
 
 export const UZEM_NOTE =
@@ -155,6 +156,9 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
   .bio .k { color: #444; }
   .bio div:not(.bio-h) { font-weight: 700; }
   .bio .k { font-weight: 400; }
+  .letterhead { display: flex; align-items: center; gap: 16px; padding: 14px 0; }
+  .letterhead b { flex: 1; text-align: center; font-size: 22px; line-height: 1.2; padding-left: 50px; }
+  .letterhead span { width: 50px; text-align: right; font-size: 15px; font-weight: 700; }
   /* Birden fazla ilaçta boşluklar daralır. */
   .dense .frame { padding: 10px 14px; }
   .dense img.antet { max-height: 150px; }
@@ -171,7 +175,7 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
   <div class="top">
     <div class="meta">Form No: ${escapeHtml(form.formNo ?? "TASLAK")} · ${escapeHtml(formatTrDate(form.tarih))}</div>
   </div>
-  ${img(ANTET_JPEG, "antet")}
+  ${isLegacyFirm(firm) ? img(ANTET_JPEG, "antet") : `<div class="letterhead"><b>${escapeHtml(firm.firmaAdi)}</b><span>EK-1</span></div>`}
   <div class="title">BİYOSİDAL ÜRÜN UYGULAMA İŞLEM FORMU</div>
 
   <h2>İLAÇLAMAYI YAPANA AİT BİLGİLER</h2>

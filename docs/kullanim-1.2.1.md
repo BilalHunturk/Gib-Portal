@@ -1,6 +1,7 @@
-# GİB Fatura 1.2.0 — Yenilikler, kısa kullanım
+# GİB Fatura 1.2.1 — Yenilikler, kısa kullanım
 
 Eski uygulamanın **üstüne kur**. Eskisini silme; silersen telefondaki kayıtlar gider.
+Uygulamanın simgesi değişti: artık lacivert zeminde kâğıttan bir kuş.
 
 ## 1. Yan menü
 Ana sayfada sol üstteki **☰** simgesine dokun. Firmalar, İlaçlama formları, Risk analizi,

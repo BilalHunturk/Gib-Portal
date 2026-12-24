@@ -72,8 +72,8 @@ function form(id: string, updatedAt: string, extra: Partial<TreatmentForm> = {})
     updatedAt,
     buyerVknTckn: "1234567890",
     musteriAdi: "ŞAHİN GIDA",
-    uygulamaAdresi: "Saitbey Mh. İlkadım / Samsun",
-    uygulayicilar: "Hande Nur Öztürk",
+    uygulamaAdresi: "Deneme Mh. İlkadım / Samsun",
+    uygulayicilar: "Veli Örnek",
     biocides: [],
     uygulamaSekilleri: ["ulv"],
     hedefZararli: "Hamamböceği",
@@ -109,6 +109,7 @@ describe("treatmentDb", () => {
       firmSnapshot: {
         firmaAdi: "F", adres: "", mesulMudur: "", uygulayicilar: "", telefon: "",
         izinTarihi: "", izinSayisi: "", ekipSorumlusu: "",
+        logoPng: "data:image/png;base64,LOGO",
         stampPng: "data:image/png;base64,STAMP",
         ekipSorumlusuImzaPng: "data:image/png;base64,LEAD",
       },

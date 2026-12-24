@@ -2,10 +2,10 @@ import { signForm, SignDeps } from "../signForm";
 import type { FirmProfile, TreatmentForm } from "../treatment.types";
 
 const profile: FirmProfile = {
-  firmaAdi: "SAMSUN İLAÇLAMA",
+  firmaAdi: "ÖRNEK İLAÇLAMA",
   adres: "İlkadım / Samsun",
-  mesulMudur: "Ali ALTUNTAŞ",
-  uygulayicilar: "Hande Nur ÖZTÜRK",
+  mesulMudur: "Ayşe DENEME",
+  uygulayicilar: "Veli ÖRNEK",
   telefon: "0541",
   izinTarihi: "03.03.2023",
   izinSayisi: "123",
@@ -21,7 +21,7 @@ function draft(extra: Partial<TreatmentForm> = {}): TreatmentForm {
     buyerVknTckn: "1234567890",
     musteriAdi: "ABC LTD",
     uygulamaAdresi: "Atakum / Samsun",
-    uygulayicilar: "Hande Nur ÖZTÜRK",
+    uygulayicilar: "Veli ÖRNEK",
     biocides: [
       { biocideId: "b", ticariAd: "X", ruhsatTarihi: "1", ruhsatSayisi: "2", aktifMadde: "Y", antidot: "Z", ambalajMiktari: "1 lt" },
     ],

@@ -5,6 +5,7 @@ import React, { useCallback, useState } from "react";
 import { Alert, Image, Modal, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { LogoShrinker } from "../../modules/treatment/LogoShrinker";
 import { SignaturePad } from "../../modules/treatment/SignaturePad";
 import {
   SETTING_KEYS,
@@ -63,6 +64,8 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
   const { value: profile, setValue: setProfile, toSave } = useEditedCopy<Settings>(EMPTY_SETTINGS, readSettings);
   const { zararlilar, oneriler } = profile;
   const [biocides, setBiocides] = useState<Biocide[]>([]);
+  /** Seçilen, küçültülmeyi bekleyen logo. */
+  const [pickedLogo, setPickedLogo] = useState<string | null>(null);
   const [signing, setSigning] = useState(false);
   const [editing, setEditing] = useState<Biocide | null>(null);
   const [saving, setSaving] = useState(false);
@@ -77,7 +80,7 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
 
   const set = (key: keyof FirmProfile) => (value: string) => setProfile((p) => ({ ...p, [key]: value }));
 
-  async function pickImage(field: "stampPng", fromCamera: boolean) {
+  async function pickImage(field: "logoPng" | "stampPng", fromCamera: boolean) {
     try {
       if (fromCamera) {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -86,10 +89,12 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
           return;
         }
       }
+      // Kırpma ve sıkıştırma saydam zemini siyaha çevirir; hazır logo olduğu gibi alınır.
+      const asIs = field === "logoPng" && !fromCamera;
       const options: ImagePicker.ImagePickerOptions = {
         mediaTypes: ["images"],
-        allowsEditing: true,
-        quality: 0.7,
+        allowsEditing: !asIs,
+        quality: asIs ? 1 : 0.7,
         base64: true,
       };
       const result = fromCamera
@@ -98,7 +103,9 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
       const asset = result.canceled ? null : result.assets[0];
       if (asset?.base64) {
         const mime = asset.mimeType ?? "image/jpeg";
-        setProfile((p) => ({ ...p, [field]: `data:${mime};base64,${asset.base64}` }));
+        const picked = `data:${mime};base64,${asset.base64}`;
+        if (field === "logoPng") setPickedLogo(picked);
+        else setProfile((p) => ({ ...p, stampPng: picked }));
       }
     } catch (err: any) {
       Alert.alert("Görsel eklenemedi", err?.message ?? String(err));
@@ -195,6 +202,23 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
           </View>
         </Section>
 
+        <Section title="Logo">
+          {profile.logoPng ? (
+            <Image source={{ uri: profile.logoPng }} style={styles.imagePreview} />
+          ) : (
+            <Text style={styles.muted}>
+              Ek-1 formunun ve tekliflerin üstünde görünür. Eklemezseniz yalnız firma adınız yazar.
+            </Text>
+          )}
+          <View style={styles.row}>
+            <Button title="Galeriden seç" variant="secondary" onPress={() => pickImage("logoPng", false)} disabled={Boolean(pickedLogo)} flex />
+            <Button title="Fotoğraf çek" variant="ghost" onPress={() => pickImage("logoPng", true)} disabled={Boolean(pickedLogo)} flex />
+          </View>
+          {profile.logoPng ? (
+            <Button title="Logoyu kaldır" variant="danger" size="sm" onPress={() => setProfile((p) => ({ ...p, logoPng: undefined }))} />
+          ) : null}
+        </Section>
+
         <Section title="Kaşe">
           {profile.stampPng ? <Image source={{ uri: profile.stampPng }} style={styles.imagePreview} /> : (
             <Text style={styles.muted}>Kaşeyi beyaz bir kâğıda basıp fotoğrafını çekin.</Text>
@@ -250,8 +274,19 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
 
       <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
         {setup ? <Button title="Sonra" variant="ghost" onPress={setup.onSkip} disabled={saving} /> : null}
-        <Button title="Kaydet" onPress={save} loading={saving} flex />
+        <Button title="Kaydet" onPress={save} loading={saving || Boolean(pickedLogo)} flex />
       </View>
+
+      {pickedLogo ? (
+        <LogoShrinker
+          src={pickedLogo}
+          onDone={(logoPng) => {
+            setPickedLogo(null);
+            if (logoPng) setProfile((p) => ({ ...p, logoPng }));
+            else Alert.alert("Logo eklenemedi", "Bu görsel okunamadı. JPG ya da PNG biçiminde başka bir görsel seçin.");
+          }}
+        />
+      ) : null}
 
       <SignaturePad
         visible={signing}

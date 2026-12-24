@@ -69,7 +69,7 @@ describe("mapGibInvoiceDetailToSavedBuyer", () => {
       aliciUnvan: "X",
       not:
         "Yalnız;yüztürklirası\nIBAN: TR33 0006 1005 1978 6457 8413 26\n" +
-        "Hesap Sahibi: Murat YAPICI\nBanka: Ziraat Bankası\nKasım ayı ilaçlaması",
+        "Hesap Sahibi: Mehmet ÖRNEK\nBanka: Ziraat Bankası\nKasım ayı ilaçlaması",
       malHizmetTable: [{ malHizmet: "A", birimFiyat: 100 }],
     });
     expect(buyer.lastInvoice?.note).toBe("Kasım ayı ilaçlaması");

@@ -88,17 +88,18 @@ export async function deleteBiocide(id: string): Promise<void> {
 // ---- Formlar ----
 
 /**
- * İmzalar ve kaşe (base64) ayrı tabloda tutulur; arşiv listesi ve numara
+ * İmzalar, logo ve kaşe (base64) ayrı tabloda tutulur; arşiv listesi ve numara
  * sorgusu yüzlerce formun görsellerini belleğe almaz.
  */
-type FormImages = { musteriImzaPng?: string; stampPng?: string; ekipSorumlusuImzaPng?: string };
+type FormImages = { musteriImzaPng?: string; logoPng?: string; stampPng?: string; ekipSorumlusuImzaPng?: string };
 
 function splitImages(form: TreatmentForm): { light: TreatmentForm; images: FormImages } {
   const { musteriImzaPng, firmSnapshot, ...rest } = form;
   const images: FormImages = { musteriImzaPng };
   let light: TreatmentForm = rest;
   if (firmSnapshot) {
-    const { stampPng, ekipSorumlusuImzaPng, ...firm } = firmSnapshot;
+    const { logoPng, stampPng, ekipSorumlusuImzaPng, ...firm } = firmSnapshot;
+    images.logoPng = logoPng;
     images.stampPng = stampPng;
     images.ekipSorumlusuImzaPng = ekipSorumlusuImzaPng;
     light = { ...rest, firmSnapshot: firm };
@@ -112,6 +113,7 @@ function mergeImages(light: TreatmentForm, images: FormImages | null): Treatment
   if (images.musteriImzaPng !== undefined) form.musteriImzaPng = images.musteriImzaPng;
   if (form.firmSnapshot) {
     form.firmSnapshot = { ...form.firmSnapshot };
+    if (images.logoPng !== undefined) form.firmSnapshot.logoPng = images.logoPng;
     if (images.stampPng !== undefined) form.firmSnapshot.stampPng = images.stampPng;
     if (images.ekipSorumlusuImzaPng !== undefined) form.firmSnapshot.ekipSorumlusuImzaPng = images.ekipSorumlusuImzaPng;
   }

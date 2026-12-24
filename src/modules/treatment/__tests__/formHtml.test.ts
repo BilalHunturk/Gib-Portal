@@ -1,19 +1,19 @@
-import { ANTET_JPEG } from "../antetImage";
 import { buildTreatmentFormHtml, UZEM_NOTE } from "../formHtml";
 import type { FirmProfile, TreatmentForm } from "../treatment.types";
 
+const LOGO = "data:image/png;base64,LOGO";
 const STAMP = "data:image/png;base64,STAMP";
 const LEAD_SIG = "data:image/png;base64,LEAD";
 const CUSTOMER_SIG = "data:image/png;base64,CUST";
 
 function profile(extra: Partial<FirmProfile> = {}): FirmProfile {
   return {
-    firmaAdi: "SAMSUN İLAÇLAMA ve DEZENFEKTE HİZMETLERİ",
-    adres: "Saitbey Mh. Bağdat Cd. Bağdat Han No: 78/56 İlkadım/SAMSUN",
-    mesulMudur: "Ali ALTUNTAŞ",
-    uygulayicilar: "Hande Nur ÖZTÜRK",
-    telefon: "0541 856 61 53",
-    web: "www.samsunilaclama.com.tr",
+    firmaAdi: "ÖRNEK İLAÇLAMA ve DEZENFEKSİYON HİZMETLERİ",
+    adres: "Deneme Mh. Örnek Cd. No: 1 Merkez/ANKARA",
+    mesulMudur: "Ayşe DENEME",
+    uygulayicilar: "Veli ÖRNEK",
+    telefon: "0500 000 00 00",
+    web: "www.ornekilaclama.example",
     izinTarihi: "03.03.2023",
     izinSayisi: "123",
     ekipSorumlusu: "İsmail Hakkı ÖZTÜRK",
@@ -34,7 +34,7 @@ function signedForm(extra: Partial<TreatmentForm> = {}): TreatmentForm {
     buyerVknTckn: "1234567890",
     musteriAdi: "İLBAR RESTAURANT LTD. ŞTİ.",
     uygulamaAdresi: "Cumhuriyet Mh. 12. Sk. No: 4 Atakum / Samsun",
-    uygulayicilar: "Hande Nur ÖZTÜRK",
+    uygulayicilar: "Veli ÖRNEK",
     biocides: [
       {
         biocideId: "b1",
@@ -86,9 +86,9 @@ describe("buildTreatmentFormHtml", () => {
       "Biyosidal Ekip Sorumlusu",
       "Biyosidal Yapılan Yerin Sorumlusu / Yetkilisi - İmza",
       // değerler
-      "SAMSUN İLAÇLAMA ve DEZENFEKTE HİZMETLERİ",
-      "Ali ALTUNTAŞ",
-      "Hande Nur ÖZTÜRK",
+      "ÖRNEK İLAÇLAMA ve DEZENFEKSİYON HİZMETLERİ",
+      "Ayşe DENEME",
+      "Veli ÖRNEK",
       "03.03.2023-123",
       "İsmail Hakkı ÖZTÜRK",
       "Deltacide SC",
@@ -160,20 +160,23 @@ describe("buildTreatmentFormHtml", () => {
       signedForm({ musteriImzaPng: undefined, firmSnapshot: undefined, status: "draft" }),
       profile({ stampPng: undefined, ekipSorumlusuImzaPng: undefined })
     );
-    expect(noImages.split("<img").length - 1).toBe(1); // yalnızca antet
+    expect(noImages.split("<img").length - 1).toBe(0);
   });
 
   it("uses the firm snapshot of a signed form", () => {
     const html = buildTreatmentFormHtml(signedForm(), profile({ mesulMudur: "YENİ MÜDÜR" }));
-    expect(html).toContain("Ali ALTUNTAŞ");
+    expect(html).toContain("Ayşe DENEME");
     expect(html).not.toContain("YENİ MÜDÜR");
   });
 
-  it("prints the firm's fixed header image at the top, stamp only in the signature box", () => {
-    const html = buildTreatmentFormHtml(signedForm(), profile());
-    expect(html).toContain(`<img class="antet" src="${ANTET_JPEG}"`);
-    expect(html).not.toContain('<div class="firm">');
+  it("logo üstte firma adıyla, kaşe yalnız imza kutusunda basılır", () => {
+    const html = buildTreatmentFormHtml(signedForm({ firmSnapshot: profile({ logoPng: LOGO }) }), profile());
+    expect(html).toContain(`<div class="letterhead"><img class="logo" src="${LOGO}" /><b>ÖRNEK İLAÇLAMA`);
     expect(html.split(`src="${STAMP}"`).length - 1).toBe(1);
+  });
+
+  it("logosuz imzalanmış forma sonradan eklenen logo girmez", () => {
+    expect(buildTreatmentFormHtml(signedForm(), profile({ logoPng: LOGO }))).not.toContain(LOGO);
   });
 
   it("contains the UZEM note verbatim", () => {
@@ -184,11 +187,7 @@ describe("buildTreatmentFormHtml", () => {
   });
 });
 
-it("başka firmanın formunda gömülü antet yerine firma adı ve EK-1 yazar", () => {
-  const html = buildTreatmentFormHtml(
-    signedForm({ firmSnapshot: profile({ firmaAdi: "Temiz Ev İlaçlama" }) }),
-    profile()
-  );
-  expect(html).not.toContain(ANTET_JPEG);
+it("logosu olmayan firmanın formunda firma adı ve EK-1 yazar", () => {
+  const html = buildTreatmentFormHtml(signedForm({ firmSnapshot: profile({ firmaAdi: "Temiz Ev İlaçlama" }) }), profile());
   expect(html).toContain('<div class="letterhead"><b>Temiz Ev İlaçlama</b><span>EK-1</span></div>');
 });

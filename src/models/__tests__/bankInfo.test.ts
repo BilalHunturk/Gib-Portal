@@ -27,10 +27,10 @@ describe("bankInfo", () => {
 
   it("builds note lines in order IBAN, holder, bank and skips empty fields", () => {
     expect(
-      bankInfoLines({ iban: VALID, hesapSahibi: "  Murat   YAPICI ", banka: "Ziraat Bankası" })
+      bankInfoLines({ iban: VALID, hesapSahibi: "  Mehmet   ÖRNEK ", banka: "Ziraat Bankası" })
     ).toEqual([
       "IBAN: TR33 0006 1005 1978 6457 8413 26",
-      "Hesap Sahibi: Murat YAPICI",
+      "Hesap Sahibi: Mehmet ÖRNEK",
       "Banka: Ziraat Bankası",
     ]);
     expect(bankInfoLines({ iban: "", hesapSahibi: "", banka: "Ziraat" })).toEqual(["Banka: Ziraat"]);

@@ -1,4 +1,5 @@
-import { EMPTY_PROFILE, LEGACY_PROFILE } from "../../treatment/defaultProfile";
+import { SAMPLE_FIRM } from "../../../testing/sampleFirm";
+import { EMPTY_PROFILE } from "../../treatment/defaultProfile";
 import { createPlan } from "../../plan/planDb";
 import type { Offer } from "../offer.types";
 import { buildOfferHtml } from "../offerHtml";
@@ -48,24 +49,26 @@ it("müşterinin risk analizinden ekipman, zararlı ve sıklık gelir", () => {
 });
 
 it("PDF teklifin bilgilerini basar, kullanıcı metnini kaçışlar", () => {
-  const html = buildOfferHtml({ ...full, musteriAdi: "<b>A&B</b>" }, LEGACY_PROFILE);
+  const html = buildOfferHtml({ ...full, musteriAdi: "<b>A&B</b>" }, SAMPLE_FIRM);
   for (const t of ["&lt;b&gt;A&amp;B", "TK-2026-0001", "48.000,00 TL", "Kilitli Kemirgen Monitörü", "21.01.2027 tarihine kadar", "Ayda 1 ziyaret"]) {
     expect(html).toContain(t);
   }
   expect(html).not.toContain("EK-1");
-  const tek = buildOfferHtml({ ...full, tur: "tek", ekipman: {}, ekipmanUcreti: "" }, LEGACY_PROFILE);
+  const tek = buildOfferHtml({ ...full, tur: "tek", ekipman: {}, ekipmanUcreti: "" }, SAMPLE_FIRM);
   expect(tek).toContain("Bir defalık");
   expect(tek).not.toContain("Hizmet süresi");
   expect(tek).not.toContain("Kurulacak ekipman");
 });
 
 it("mesajda tutar ve geçerlilik yazar", () => {
-  expect(offerMessage(full, LEGACY_PROFILE, (d) => d)).toContain("48.000,00 TL (KDV dahil). Teklif 2027-01-21");
+  expect(offerMessage(full, SAMPLE_FIRM, (d) => d)).toContain("48.000,00 TL (KDV dahil). Teklif 2027-01-21");
 });
 
-it("başka firmanın teklifinde gömülü logo ve marka işareti yoktur", () => {
-  const html = buildOfferHtml(full, { ...EMPTY_PROFILE, firmaAdi: "Temiz & Ev İlaçlama" });
-  expect(html).not.toContain("data:image/");
-  expect(html).toContain("Temiz &amp; Ev İlaçlama</b>");
-  expect(buildOfferHtml(full, LEGACY_PROFILE)).toContain("data:image/");
+it("teklifte firmanın kendi logosu ve adı görünür, logosu yoksa yalnız adı", () => {
+  const firm = { ...EMPTY_PROFILE, firmaAdi: "Temiz & Ev İlaçlama" };
+  const plain = buildOfferHtml(full, firm);
+  expect(plain).not.toContain("<img");
+  expect(plain).toContain("Temiz &amp; Ev İlaçlama</b>");
+  const logo = "data:image/png;base64,LOGO";
+  expect(buildOfferHtml(full, { ...firm, logoPng: logo })).toContain(`src="${logo}" /><b class="">Temiz &amp; Ev İlaçlama</b>`);
 });

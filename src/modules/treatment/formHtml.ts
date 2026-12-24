@@ -1,5 +1,3 @@
-import { ANTET_JPEG } from "./antetImage";
-import { isLegacyFirm } from "./defaultProfile";
 import type { FirmProfile, TreatmentForm, UygulamaSekli, YerTuru } from "./treatment.types";
 
 export const UZEM_NOTE =
@@ -56,7 +54,7 @@ export function formatTreatmentDateRange(tarih: string, bitisTarihi?: string): s
   return end && end !== start ? `${start} – ${end}` : start;
 }
 
-function img(src: string | undefined, className: string): string {
+export function img(src: string | undefined, className: string): string {
   return src && src.startsWith("data:image/") ? `<img class="${className}" src="${src}" />` : "";
 }
 
@@ -131,7 +129,6 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
   .meta { font-size: 10px; color: #444; }
   .firm { text-align: center; font-size: 20px; font-weight: 800; margin: 4px 0 2px; }
   .stamp { max-width: 120px; max-height: 120px; }
-  img.antet { display: block; width: 100%; max-height: 190px; object-fit: contain; margin: 4px 0 0; }
   .title { background: ${GREEN}; color: #fff; text-align: center; font-weight: 800; font-size: 15px; padding: 6px; margin: 10px auto 12px; width: 75%; letter-spacing: .5px; }
   h2 { color: ${GREEN}; font-size: 13.5px; margin: 12px 0 4px; }
   table { width: 100%; border-collapse: collapse; }
@@ -157,11 +154,13 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
   .bio div:not(.bio-h) { font-weight: 700; }
   .bio .k { font-weight: 400; }
   .letterhead { display: flex; align-items: center; gap: 16px; padding: 14px 0; }
+  .letterhead img { max-width: 180px; max-height: 95px; object-fit: contain; }
   .letterhead b { flex: 1; text-align: center; font-size: 22px; line-height: 1.2; padding-left: 50px; }
   .letterhead span { width: 50px; text-align: right; font-size: 15px; font-weight: 700; }
   /* Birden fazla ilaçta boşluklar daralır. */
   .dense .frame { padding: 10px 14px; }
-  .dense img.antet { max-height: 150px; }
+  .dense .letterhead { padding: 6px 0; }
+  .dense .letterhead img { max-height: 70px; }
   .dense .title { margin: 6px auto 8px; padding: 5px; }
   .dense h2 { margin: 8px 0 3px; }
   .dense td { padding: 2px 0; }
@@ -175,7 +174,7 @@ export function buildTreatmentFormHtml(form: TreatmentForm, profile: FirmProfile
   <div class="top">
     <div class="meta">Form No: ${escapeHtml(form.formNo ?? "TASLAK")} · ${escapeHtml(formatTrDate(form.tarih))}</div>
   </div>
-  ${isLegacyFirm(firm) ? img(ANTET_JPEG, "antet") : `<div class="letterhead"><b>${escapeHtml(firm.firmaAdi)}</b><span>EK-1</span></div>`}
+  <div class="letterhead">${img(firm.logoPng, "logo")}<b>${escapeHtml(firm.firmaAdi)}</b><span>EK-1</span></div>
   <div class="title">BİYOSİDAL ÜRÜN UYGULAMA İŞLEM FORMU</div>
 
   <h2>İLAÇLAMAYI YAPANA AİT BİLGİLER</h2>

@@ -1,11 +1,9 @@
 import { formatTrMoney } from "../../utils/money";
 import { icon } from "../plan/planHtml";
 import { sentence, siklikInfo } from "../plan/planRisk";
-import { escapeHtml as e, formatTrDate } from "../treatment/formHtml";
-import { isLegacyFirm } from "../treatment/defaultProfile";
+import { escapeHtml as e, formatTrDate, img } from "../treatment/formHtml";
 import type { FirmProfile } from "../treatment/treatment.types";
 import type { Offer } from "./offer.types";
-import { MINISTRY_EMBLEM, OFFER_LOGO, PATENT_MARK } from "./offerImages";
 import { equipmentRows, lines, priceOf } from "./offerRules";
 
 /** Teklifin dikey A4 HTML'i (müşterinin seçtiği C tasarımı). */
@@ -32,15 +30,15 @@ body{margin:0;font:13px/1.42 Roboto,"Segoe UI",Arial,sans-serif;color:#12293b}
 .bg{position:absolute;left:0;top:0;width:100%;height:236px}
 .top{position:relative;height:236px;flex:none}
 .tab{position:absolute;right:46px;top:0;width:182px;height:222px;background:#fff;border-radius:0 0 91px 91px;box-shadow:0 0 0 6px #b4d800}
-.tab img{position:absolute;left:29px;top:0;width:124px}
+.tab img{position:absolute;left:24px;top:14px;width:134px;height:112px;object-fit:contain}
 .tab b{position:absolute;left:18px;right:18px;top:20px;height:150px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:19px;line-height:1.2;color:#00508f;overflow-wrap:anywhere}.tab b.long{font-size:14px}
+.tab img+b{left:26px;right:26px;top:132px;height:56px;font-size:13px;line-height:1.15}.tab img+b.long{font-size:10.5px}
 .title{position:absolute;left:46px;right:260px;top:22px;color:#fff}
 h1{margin:0;font-size:40px;line-height:1.05;font-weight:800}
 .to{font-size:16px;margin-top:5px;max-height:46px;overflow:hidden}
 .meta{display:flex;gap:28px;margin-top:14px;font-size:12px}.meta b{display:block;font-size:15px}
 .body{position:relative;padding:4px 46px 16px;flex:1}
 .intro{display:flex;gap:26px;align-items:center}.intro p{margin:0;flex:1}
-.marks{display:flex;gap:16px;align-items:center;flex:none}.marks .m{height:66px}.marks .p{height:42px}
 h2{font-size:16px;margin:15px 0 7px;color:#00508f}
 .facts{display:grid;grid-template-columns:1.25fr 1.25fr 1fr .8fr;gap:16px}
 .fact svg{display:block;width:32px;height:32px;padding:6px;margin-bottom:5px;border-radius:50%;background:#76b000;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -73,7 +71,6 @@ const HEADER_BG = `<svg class="bg" viewBox="0 0 794 250" preserveAspectRatio="no
 <path d="M0 0H794V176C640 244 470 220 330 188C200 158 90 166 0 206Z" fill="url(#g)"/></svg>`;
 
 export function buildOfferHtml(offer: Offer, firm: FirmProfile): string {
-  const own = isLegacyFirm(firm);
   const price = priceOf(offer);
   const equipment = equipmentRows(offer);
   const periodic = offer.tur === "aylik";
@@ -92,11 +89,11 @@ export function buildOfferHtml(offer: Offer, firm: FirmProfile): string {
 
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>${e(offer.no)}</title><style>${CSS}</style></head><body><div class="${page}">
 ${HEADER_BG}
-<div class="top"><div class="tab">${own ? `<img src="${OFFER_LOGO}">` : `<b class="${firm.firmaAdi.length > 40 ? "long" : ""}">${e(firm.firmaAdi)}</b>`}</div>
+<div class="top"><div class="tab">${img(firm.logoPng, "logo")}<b class="${firm.firmaAdi.length > 40 ? "long" : ""}">${e(firm.firmaAdi)}</b></div>
 <div class="title"><h1>Fiyat teklifi</h1><div class="to">Sayın ${e(offer.musteriAdi)} yetkilisi</div>
 <div class="meta"><div>Teklif no<b>${e(offer.no ?? "")}</b></div><div>Tarih<b>${formatTrDate(offer.tarih)}</b></div><div>Son geçerlilik<b>${formatTrDate(offer.gecerlilik)}</b></div></div></div></div>
 <div class="body">
-<div class="intro"><p>${e(offer.metin.giris).replace(/\n/g, "<br>")}</p>${own ? `<div class="marks"><img class="p" src="${PATENT_MARK}"><img class="m" src="${MINISTRY_EMBLEM}"></div>` : ""}</div>
+<div class="intro"><p>${e(offer.metin.giris).replace(/\n/g, "<br>")}</p></div>
 <h2>Hizmetin kapsamı</h2><div class="facts">
 ${fact("yer", "Uygulama yeri", offer.yer)}
 ${fact("bocek", "Hedef zararlılar", sentence(offer.zararlilar))}

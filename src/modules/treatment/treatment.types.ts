@@ -22,6 +22,8 @@ export type FirmProfile = {
   izinTarihi: string;
   izinSayisi: string;
   ekipSorumlusu: string;
+  /** Belgelerin üstünde görünen firma logosu (data URL). */
+  logoPng?: string;
   /** Kaşe görseli (data URL). */
   stampPng?: string;
   /** Ekip sorumlusunun kayıtlı imzası (data URL). */

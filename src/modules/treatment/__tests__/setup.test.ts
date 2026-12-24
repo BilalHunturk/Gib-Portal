@@ -3,7 +3,7 @@ import { openTestDb } from "../../../testing/sqliteTestDb";
 let mockDb: any;
 jest.mock("../../../storage/database", () => ({ initDatabase: async () => undefined, getDatabase: () => mockDb }));
 
-import { EMPTY_PROFILE, LEGACY_PROFILE, isLegacyFirm } from "../defaultProfile";
+import { EMPTY_PROFILE } from "../defaultProfile";
 import { prepareSetup, skipSetup } from "../setup";
 import { getFirmProfile, initTreatmentTables, saveBiocide, saveFirmProfile } from "../treatmentDb";
 
@@ -20,15 +20,11 @@ it("yeni kurulum boş gelir ve firma bilgisi ister", async () => {
   expect(await getFirmProfile()).toEqual(EMPTY_PROFILE);
 });
 
-it("güncellenen telefonda hiç kaydedilmemiş firma bilgileri kalır", async () => {
+it("eski kaydı olan telefona da hazır firma bilgisi yazılmaz, firma sorulur", async () => {
   await saveBiocide(biocide);
-  expect(await prepareSetup()).toEqual({ needsSetup: false });
-  expect(await getFirmProfile()).toEqual(LEGACY_PROFILE);
-});
-
-it("yalnız fatura kesmiş telefon da güncelleme sayılır", async () => {
   await mockDb.runAsync(`INSERT INTO buyers (id) VALUES ('1')`);
-  expect(await prepareSetup()).toEqual({ needsSetup: false });
+  expect(await prepareSetup()).toEqual({ needsSetup: true });
+  expect(await getFirmProfile()).toEqual(EMPTY_PROFILE);
 });
 
 it("kaydedilmiş firma bilgisi değişmez", async () => {
@@ -44,11 +40,4 @@ it("kurulumu atlayan yeni firmaya sonradan başkasının bilgileri yazılmaz", a
   await saveBiocide(biocide);
   expect(await prepareSetup()).toEqual({ needsSetup: false });
   expect((await getFirmProfile()).firmaAdi).toBe("");
-});
-
-it("gömülü antet yalnız sahibi firmada, yazım farkına takılmadan kullanılır", () => {
-  expect(isLegacyFirm(LEGACY_PROFILE)).toBe(true);
-  expect(isLegacyFirm({ firmaAdi: "Samsun Ilaclama" })).toBe(true);
-  expect(isLegacyFirm({ firmaAdi: "Atakum İlaçlama" })).toBe(false);
-  expect(isLegacyFirm(EMPTY_PROFILE)).toBe(false);
 });

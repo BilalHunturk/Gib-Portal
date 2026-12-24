@@ -11,11 +11,11 @@ import type { FirmProfile, TreatmentForm } from "../treatment.types";
 
 function profile(extra: Partial<FirmProfile> = {}): FirmProfile {
   return {
-    firmaAdi: "SAMSUN İLAÇLAMA ve DEZENFEKTE HİZMETLERİ",
-    adres: "Saitbey Mh. Bağdat Cd. No: 78/56 İlkadım/SAMSUN",
-    mesulMudur: "Ali ALTUNTAŞ",
-    uygulayicilar: "Hande Nur ÖZTÜRK",
-    telefon: "0541 856 61 53",
+    firmaAdi: "ÖRNEK İLAÇLAMA ve DEZENFEKSİYON HİZMETLERİ",
+    adres: "Deneme Mh. Örnek Cd. No: 1 Merkez/ANKARA",
+    mesulMudur: "Ayşe DENEME",
+    uygulayicilar: "Veli ÖRNEK",
+    telefon: "0500 000 00 00",
     izinTarihi: "03.03.2023",
     izinSayisi: "123",
     ekipSorumlusu: "İsmail Hakkı ÖZTÜRK",
@@ -32,7 +32,7 @@ function validForm(extra: Partial<TreatmentForm> = {}): TreatmentForm {
     buyerVknTckn: "1234567890",
     musteriAdi: "İLBAR RESTAURANT LTD. ŞTİ.",
     uygulamaAdresi: "Atakum / Samsun",
-    uygulayicilar: "Hande Nur ÖZTÜRK",
+    uygulayicilar: "Veli ÖRNEK",
     biocides: [
       {
         biocideId: "b1",

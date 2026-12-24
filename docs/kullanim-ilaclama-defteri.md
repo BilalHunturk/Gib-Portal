@@ -32,4 +32,4 @@ Uygulama GİB'e girmeden açılır. Giriş yalnız fatura işlerinde ve firmalar
 "Beni hatırla" açıksa kendiliğinden girer. Telefonunu ekran kilidiyle koru: uygulamayı açan herkes kayıtları görür.
 
 ## Yeni telefon ya da yeni firma
-İlk açılışta firma bilgileri sorulur. Drive yedeğin varsa **Yedekten getir**.
+İlk açılışta firma bilgileri sorulur. Firma ayarlarındaki **Logo** bölümünden kendi logonu ekle; Ek-1 formunda ve tekliflerde çıkar, imzalanmış formlar değişmez. Drive yedeğin varsa **Yedekten getir**.

@@ -134,7 +134,7 @@ describe("buildInvoicePayload", () => {
       not: "Ödeme 30 gün vadeli",
       bankInfo: {
         iban: "TR330006100519786457841326",
-        hesapSahibi: "Murat YAPICI",
+        hesapSahibi: "Mehmet ÖRNEK",
         banka: "Ziraat Bankası",
       },
     });
@@ -142,7 +142,7 @@ describe("buildInvoicePayload", () => {
     expect(payload.not).toBe(
       "Yalnız;ikiyüzkırktürklirası\n" +
         "IBAN: TR33 0006 1005 1978 6457 8413 26\n" +
-        "Hesap Sahibi: Murat YAPICI\n" +
+        "Hesap Sahibi: Mehmet ÖRNEK\n" +
         "Banka: Ziraat Bankası\n" +
         "Ödeme 30 gün vadeli"
     );

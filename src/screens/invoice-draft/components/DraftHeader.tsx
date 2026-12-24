@@ -1,6 +1,7 @@
 import React from "react";
 import { Pressable, Text, View } from "react-native";
 
+import { MenuButton } from "../../../navigation/MenuButton";
 import { EnvBadge } from "../../../ui";
 import { styles } from "../styles";
 
@@ -30,6 +31,7 @@ export function DraftHeader({ loading, onBack, editing }: Props) {
       </View>
 
       <EnvBadge />
+      <MenuButton disabled={loading} />
     </View>
   );
 }

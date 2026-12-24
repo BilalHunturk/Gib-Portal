@@ -1,6 +1,6 @@
 import React, { ReactNode, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, Alert, Modal, StyleSheet, Text, View } from "react-native";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { LoginScreen } from "../screens/LoginScreen";
 import type { GibService } from "../services/gib";
@@ -107,22 +107,29 @@ function GibLogin({ session, onCancel }: { session: GibSession; onCancel?: () =>
  * GİB isteyen sekmenin içeriği. Oturum kullanırken düşerse içerik kapanmaz,
  * altında yeniden giriş çubuğu çıkar; çıkış yapılınca giriş ekranına döner.
  */
-export function GibGate({ children }: { children: ReactNode }) {
+export function GibGate({ children, corner }: { children: ReactNode; /** Giriş ekranının sağ üst köşesi. */ corner?: ReactNode }) {
   const session = useGib();
+  const insets = useSafeAreaInsets();
   const opened = useRef(false);
   if (session.status === "in") opened.current = true;
   else if (session.status !== "expired") opened.current = false;
 
-  return opened.current ? <WithExpiredBar>{children}</WithExpiredBar> : <GibLogin session={session} />;
+  if (opened.current) return <WithExpiredBar>{children}</WithExpiredBar>;
+  return (
+    <View style={styles.fill}>
+      <GibLogin session={session} />
+      <View style={[styles.corner, { top: insets.top + spacing.sm }]}>{corner}</View>
+    </View>
+  );
 }
 
-/** Oturum düştüğünde ekranı kapatmadan yeniden giriş çubuğu gösterir. */
+/** Oturum düştüğünde ya da menüden çıkılınca ekranı kapatmadan yeniden giriş çubuğu gösterir. */
 export function WithExpiredBar({ children, bottomInset = 0 }: { children: ReactNode; bottomInset?: number }) {
   const { status, requireGib } = useGib();
   return (
     <View style={styles.fill}>
       <View style={styles.fill}>{children}</View>
-      {status === "expired" ? (
+      {status === "expired" || status === "out" ? (
         <View style={[styles.bar, { paddingBottom: spacing.sm + bottomInset }]}>
           <Text style={styles.barText}>GİB oturumu kapandı.</Text>
           <Button title="Giriş yap" size="sm" onPress={() => requireGib()} />
@@ -134,6 +141,7 @@ export function WithExpiredBar({ children, bottomInset = 0 }: { children: ReactN
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  corner: { position: "absolute", right: spacing.lg },
   wait: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing.md, backgroundColor: colors.background },
   waitText: { color: colors.textMuted },
   bar: {

@@ -128,7 +128,7 @@ export function parseFormBackup(text: string): FormBackupFile | null {
 /**
  * Uygulama verisi: firma profili, ilaç kataloğu, ayarlar, kayıtlı alıcılar, iptal
  * talepleri, müşteri firmalar ve adresleri, risk analizleri ve teklifler (verilen
- * numaralarıyla). Firmaların fatura özetleri yedeklenmez; yeni telefonda GİB'den
+ * numaralarıyla), ajanda. Firmaların fatura özetleri yedeklenmez; yeni telefonda GİB'den
  * yeniden taranır.
  */
 export const APP_DATA_TABLES = [
@@ -143,11 +143,13 @@ export const APP_DATA_TABLES = [
   "plan_numbers",
   "offers",
   "offer_numbers",
+  "agenda_visits",
+  "agenda_firms",
 ] as const;
 export type AppDataTable = (typeof APP_DATA_TABLES)[number];
 
 /** Bu tablolarda iki tarafta da olan kaydın yenisi kalır (id, json, updatedAt). */
-export const DOCUMENT_TABLES: readonly AppDataTable[] = ["placement_plans", "offers"];
+export const DOCUMENT_TABLES: readonly AppDataTable[] = ["placement_plans", "offers", "agenda_visits", "agenda_firms"];
 export type AppDataFile = { v: 1; savedAt: string; tables: Partial<Record<AppDataTable, Record<string, unknown>[]>> };
 
 export function parseAppData(text: string): AppDataFile | null {

@@ -254,7 +254,7 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
       <Modal visible={Boolean(editing)} animationType="slide" onRequestClose={() => setEditing(null)}>
         {editing ? (
           <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
-            <ScreenHeader title="İlaç bilgileri" onBack={() => setEditing(null)} />
+            <ScreenHeader title="İlaç bilgileri" menu={false} onBack={() => setEditing(null)} />
             <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
               <Section title="Biyosidal ürün">
                 <Field label="Ticari adı" value={editing.ticariAd} onChangeText={(v) => setEditing({ ...editing, ticariAd: v })} />

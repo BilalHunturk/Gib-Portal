@@ -6,6 +6,7 @@ import { formatTreatmentDateRange } from "../../modules/treatment/formHtml";
 import { renderTreatmentFormPdf } from "../../modules/treatment/formPdf";
 import { SignaturePad } from "../../modules/treatment/SignaturePad";
 import { signForm } from "../../modules/treatment/signForm";
+import { markFormSigned } from "../../modules/agenda/agendaDb";
 import { requestBackup } from "../../modules/backup/driveBackup";
 import { isReadOnly } from "../../modules/treatment/formRules";
 import {
@@ -50,6 +51,13 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
     })().catch((err) => setError(String(err?.message ?? err)));
   }, [formId]);
 
+  /** Ajandadaki ziyaret "yapıldı" olur. Ajanda yazılamazsa imzalı form etkilenmez. */
+  async function afterSigned(signed: TreatmentForm) {
+    setForm(signed);
+    await markFormSigned(signed).catch((err) => console.warn("ajanda işaretlenemedi", err));
+    requestBackup();
+  }
+
   async function sign() {
     if (!yetkiliAdi.trim()) {
       setError("Yetkilinin adını yazın.");
@@ -70,14 +78,12 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
         renderPdf: renderTreatmentFormPdf,
         now: () => new Date(),
       });
-      setForm(signed);
-      requestBackup();
+      await afterSigned(signed);
     } catch (err: any) {
       // İmza kaydedildiyse PDF arşivden yeniden üretilebilir.
       const current = await getForm(formId).catch(() => null);
       if (current && current.status === "signed") {
-        setForm(current);
-        requestBackup();
+        await afterSigned(current);
         Alert.alert("PDF üretilemedi", "Form imzalı olarak kaydedildi. PDF'i arşivden tekrar oluşturabilirsiniz.");
       } else {
         setError(err?.message ?? String(err));

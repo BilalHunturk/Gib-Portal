@@ -84,6 +84,9 @@ export type TreatmentForm = {
   invoiceBelgeNo?: string;
   pdfPath?: string;
 
+  /** Ajandadaki karttan açıldıysa o ziyaret; imzalanınca "yapıldı" olur. */
+  visitId?: string;
+
   replacedById?: string;
   replacesId?: string;
 };

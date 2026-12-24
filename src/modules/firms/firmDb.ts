@@ -4,6 +4,10 @@ import type { SavedBuyer } from "../buyers/buyer.types";
 import type { Firm, FirmAddress, FirmField, FirmInvoice, FirmRecord, ScanWeek } from "./firm.types";
 import { fold } from "./firmRules";
 
+/** Elle eklenen firmanın kimliği böyle başlar; faturası olmasa da listede görünür. */
+const MANUAL_PREFIX = "el:";
+const LISTED = `(faturaSayisi > 0 OR id LIKE '${MANUAL_PREFIX}%')`;
+
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS firms (
      id TEXT PRIMARY KEY NOT NULL,
@@ -243,7 +247,7 @@ const ADDRESS_ORDER = `ORDER BY ana DESC, rowid`;
 export async function listFirms(): Promise<FirmRecord[]> {
   const db = getDatabase();
   const firms = (await db.getAllAsync(
-    `SELECT * FROM firms WHERE faturaSayisi > 0 ORDER BY sonFatura DESC, ad`
+    `SELECT * FROM firms WHERE ${LISTED} ORDER BY sonFatura DESC, ad`
   )) as FirmRow[];
   const addresses = (await db.getAllAsync(`SELECT * FROM firm_addresses ${ADDRESS_ORDER}`)) as AddressRow[];
   const byFirm = new Map<string, FirmAddress[]>();
@@ -259,7 +263,7 @@ export async function listFirms(): Promise<FirmRecord[]> {
 export async function listFirmNames(): Promise<Firm[]> {
   const rows = (await getDatabase().getAllAsync(
     `SELECT id, vknTckn, ad, tur, aliciAdi, aliciSoyadi, elleAlanlar FROM firms
-      WHERE faturaSayisi > 0 ORDER BY sonFatura DESC, ad`
+      WHERE ${LISTED} ORDER BY sonFatura DESC, ad`
   )) as FirmRow[];
   return rows.map(toFirm);
 }
@@ -362,5 +366,82 @@ export async function mergeManualEdits(
         String(row.id)
       );
     }
+  });
+}
+
+/** Faturalarda geçen adlar; firmanın adı sonradan değişmiş olabilir. */
+export async function listFirmAliases(): Promise<{ firmId: string; ad: string }[]> {
+  return (await getDatabase().getAllAsync(`SELECT DISTINCT firmId, ad FROM firm_invoices`)) as { firmId: string; ad: string }[];
+}
+
+// ---- Elle eklenen firma ----
+
+export type ManualFirm = { ad: string; telefon?: string; adres?: string; ilce?: string; sehir?: string };
+
+/** Faturası olmayan firma ekler; aynı adda firma varsa onu döner. */
+export async function addManualFirm(input: ManualFirm, newId: string): Promise<{ id: string; existed: boolean }> {
+  const ad = input.ad.replace(/\s+/g, " ").trim();
+  const same = (await listFirmNames()).find((f) => fold(f.ad) === fold(ad));
+  if (same) return { id: same.id, existed: true };
+  const id = `${MANUAL_PREFIX}${newId}`;
+  await inWriteQueue(async () => {
+    const db = getDatabase();
+    await db.runAsync(
+      `INSERT INTO firms (id, vknTckn, ad, tur, telefon, ilkFatura, sonFatura, faturaSayisi, elleAlanlar, ayrintiDurumu)
+       VALUES (?, '', ?, 'corporate', ?, '', '', 0, '["ad","telefon"]', 'tamam')`,
+      id,
+      ad,
+      input.telefon?.trim() ?? ""
+    );
+    const [adres, ilce, sehir] = [input.adres, input.ilce, input.sehir].map((v) => v?.trim() ?? "");
+    if (adres || ilce) {
+      await db.runAsync(
+        `INSERT INTO firm_addresses (id, firmId, adres, ilce, sehir, kaynak, ana) VALUES (?, ?, ?, ?, ?, 'elle', 1)`,
+        `${id}#1`,
+        id,
+        adres,
+        ilce,
+        sehir
+      );
+    }
+  });
+  return { id, existed: false };
+}
+
+export async function deleteManualFirm(id: string): Promise<void> {
+  if (!id.startsWith(MANUAL_PREFIX)) return;
+  await inWriteQueue(async () => {
+    await getDatabase().runAsync(`DELETE FROM firm_addresses WHERE firmId = ?`, id);
+    await getDatabase().runAsync(`DELETE FROM firms WHERE id = ?`, id);
+  });
+}
+
+/**
+ * Elle eklenmiş firmalardan sonradan aynı adla faturası gelenler: [elle, faturalı].
+ * Aynı adda birden çok faturalı firma varsa hangisi olduğu bilinmez, dokunulmaz.
+ */
+export async function manualFirmMatches(): Promise<[string, string][]> {
+  const firms = await listFirmNames();
+  const manual = firms.filter((f) => f.id.startsWith(MANUAL_PREFIX));
+  if (!manual.length) return [];
+  const real = firms.filter((f) => !f.id.startsWith(MANUAL_PREFIX));
+  return manual.flatMap((m): [string, string][] => {
+    const same = real.filter((f) => fold(f.ad) === fold(m.ad));
+    return same.length === 1 ? [[m.id, same[0].id]] : [];
+  });
+}
+
+/** Elle yazılan adres ve telefonu faturalı firmaya taşır, elle eklenen kaydı kaldırır. */
+export async function absorbManualFirm(manualId: string, firmId: string): Promise<void> {
+  await inWriteQueue(async () => {
+    const db = getDatabase();
+    const has = await db.getFirstAsync(`SELECT 1 AS n FROM firm_addresses WHERE firmId = ? AND ana = 1`, firmId);
+    await db.runAsync(`UPDATE firm_addresses SET firmId = ?, ana = CASE WHEN ? THEN 0 ELSE ana END WHERE firmId = ?`, firmId, has ? 1 : 0, manualId);
+    await db.runAsync(
+      `UPDATE firms SET telefon = (SELECT telefon FROM firms WHERE id = ?) WHERE id = ? AND telefon = ''`,
+      manualId,
+      firmId
+    );
+    await db.runAsync(`DELETE FROM firms WHERE id = ?`, manualId);
   });
 }

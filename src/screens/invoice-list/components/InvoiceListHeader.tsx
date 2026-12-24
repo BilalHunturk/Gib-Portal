@@ -1,5 +1,6 @@
 import { Text, View } from "react-native";
 
+import { MenuButton } from "../../../navigation/MenuButton";
 import { EnvBadge } from "../../../ui";
 import { styles } from "../styles";
 
@@ -18,6 +19,7 @@ export function InvoiceListHeader({ summary }: InvoiceListHeaderProps) {
         </View>
         <Text style={styles.subtitle}>{summary}</Text>
       </View>
+      <MenuButton />
     </View>
   );
 }

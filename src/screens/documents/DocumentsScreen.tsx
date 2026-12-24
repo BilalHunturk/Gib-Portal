@@ -36,7 +36,7 @@ export function DocumentsScreen({ target, onOpenPlan, onOpenOffer, ...forms }: P
       <View style={{ paddingHorizontal: spacing.lg }}>
         <SegmentedControl<DocumentSection>
           options={[
-            { value: "forms", label: "Formlar" },
+            { value: "forms", label: "Ek-1 Formlar" },
             { value: "plans", label: "Risk analizi" },
             { value: "offers", label: "Teklifler" },
           ]}

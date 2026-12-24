@@ -4,18 +4,22 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import React from "react";
 
 import type { GibDocument } from "../models/gibDocument";
+import type { Visit } from "../modules/agenda/agenda.types";
 import type { InvoicePrefill } from "../modules/treatment/invoicePrefill";
 import { InvoiceListScreen } from "../screens/InvoiceListScreen";
+import { AgendaScreen } from "../screens/agenda/AgendaScreen";
 import { DocumentsScreen, DocumentsTarget } from "../screens/documents/DocumentsScreen";
 import { FirmListScreen } from "../screens/firms/FirmListScreen";
 import { HomeScreen } from "../screens/home/HomeScreen";
 import { GibGate, useGib } from "../session/GibSession";
 import { ErrorBoundary, colors } from "../ui";
 import type { RootStackParamList } from "./AppNavigator";
+import { MenuButton } from "./MenuButton";
 import { TabIcon } from "./TabIcon";
 
 export type TabParamList = {
   Home: undefined;
+  Agenda: undefined;
   Firms: undefined;
   Documents: { target: DocumentsTarget } | undefined;
   Invoices: undefined;
@@ -29,9 +33,11 @@ type Props = {
   /** Artınca fatura listesi GİB'den yenilenir. */
   listVersion: number;
   onCutInvoice: (formId: string, open: (params: { prefill: InvoicePrefill; formId: string }) => void) => void;
+  /** Ajandadaki kaydın Ek-1 formu. */
+  onOpenVisitForm: (visit: Visit) => void;
 };
 
-export function MainTabs({ changedDocument, listVersion, onCutInvoice }: Props) {
+export function MainTabs({ changedDocument, listVersion, onCutInvoice, onOpenVisitForm }: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { gib, requireGib } = useGib();
 
@@ -68,12 +74,18 @@ export function MainTabs({ changedDocument, listVersion, onCutInvoice }: Props) 
             onOpenPlan={openPlan}
             onOpenOffer={openOffer}
             onOpenProfile={() => navigation.navigate("FirmProfile")}
-            menu={[
-              { label: "Firma ayarları", onPress: () => navigation.navigate("FirmProfile") },
-              { label: "Teklif metni", onPress: () => navigation.navigate("OfferText") },
-              { label: "Banka bilgileri", onPress: () => navigation.navigate("BankInfo") },
-              { label: "Yedekleme", onPress: () => navigation.navigate("DriveBackup") },
-            ]}
+            onOpenAgenda={() => tabs.navigate("Agenda")}
+          />
+        )}
+      </Tab.Screen>
+      <Tab.Screen
+        name="Agenda"
+        options={{ title: "Ajanda", tabBarIcon: ({ color }) => <TabIcon name="agenda" color={color} /> }}
+      >
+        {() => (
+          <AgendaScreen
+            onOpenFirm={(firmId) => navigation.navigate("Firm", { firmId })}
+            onOpenForm={onOpenVisitForm}
           />
         )}
       </Tab.Screen>
@@ -105,7 +117,7 @@ export function MainTabs({ changedDocument, listVersion, onCutInvoice }: Props) 
         options={{ title: "Faturalar", tabBarIcon: ({ color }) => <TabIcon name="invoices" color={color} /> }}
       >
         {() => (
-          <GibGate>
+          <GibGate corner={<MenuButton />}>
             <InvoiceListScreen
               gib={gib}
               onCreateDraft={() => requireGib(() => navigation.navigate("InvoiceDraft"))}

@@ -14,6 +14,8 @@ import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
 import { TreatmentSignScreen } from "../screens/treatment/TreatmentSignScreen";
 import { DriveBackupScreen } from "../screens/treatment/DriveBackupScreen";
 import { FirmScreen } from "../screens/firms/FirmScreen";
+import { AgendaSettingsScreen } from "../screens/agenda/AgendaSettingsScreen";
+import { visitFormTarget } from "../modules/agenda/visitForm";
 import { PlanEditorScreen } from "../screens/plan/PlanEditorScreen";
 import { OfferScreen } from "../screens/offer/OfferScreen";
 import { OfferTextScreen } from "../screens/offer/OfferTextScreen";
@@ -38,7 +40,7 @@ export type RootStackParamList = {
     | undefined;
   FirmProfile: undefined;
   TreatmentForm:
-    | { formId?: string; copyFromId?: string; copyMode?: "copy" | "correction"; customer?: CustomerDraft }
+    | { formId?: string; copyFromId?: string; copyMode?: "copy" | "correction"; customer?: CustomerDraft; visitId?: string }
     | undefined;
   TreatmentSign: { formId: string };
   DriveBackup: undefined;
@@ -47,6 +49,7 @@ export type RootStackParamList = {
   PlanEditor: { planId: string };
   Offer: { offerId: string };
   OfferText: undefined;
+  AgendaSettings: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -115,7 +118,7 @@ export function AppNavigator({ needsSetup }: Props) {
       config: {
         screens: {
           Main: {
-            screens: { Home: "", Firms: "firms", Documents: "treatments", Invoices: "invoices" },
+            screens: { Home: "", Agenda: "agenda", Firms: "firms", Documents: "treatments", Invoices: "invoices" },
           },
           FirmProfile: "firm-profile",
           TreatmentForm: "treatment-form",
@@ -154,7 +157,22 @@ export function AppNavigator({ needsSetup }: Props) {
             )}
           </Stack.Screen>
           <Stack.Screen name="Main">
-            {() => <MainTabs changedDocument={changedDocument} listVersion={listVersion} onCutInvoice={cutInvoice} />}
+            {({ navigation }) => (
+              <MainTabs
+                changedDocument={changedDocument}
+                listVersion={listVersion}
+                onCutInvoice={cutInvoice}
+                onOpenVisitForm={(visit) => {
+                  visitFormTarget(visit).then(
+                    ({ form, customer }) =>
+                      form
+                        ? navigation.navigate(...formRoute(form))
+                        : navigation.navigate("TreatmentForm", { visitId: visit.id, customer }),
+                    (err) => Alert.alert("Form açılamadı", String(err?.message ?? err))
+                  );
+                }}
+              />
+            )}
           </Stack.Screen>
           <Stack.Screen name="InvoiceDraft">
             {({ navigation, route }) => (
@@ -223,6 +241,9 @@ export function AppNavigator({ needsSetup }: Props) {
           <Stack.Screen name="OfferText">
             {({ navigation }) => <OfferTextScreen onBack={() => navigation.goBack()} />}
           </Stack.Screen>
+          <Stack.Screen name="AgendaSettings">
+            {({ navigation }) => <AgendaSettingsScreen onBack={() => navigation.goBack()} />}
+          </Stack.Screen>
           <Stack.Screen name="BankInfo">
             {({ navigation }) => <BankInfoScreen onBack={() => navigation.goBack()} />}
           </Stack.Screen>
@@ -239,6 +260,7 @@ export function AppNavigator({ needsSetup }: Props) {
                 copyFromId={route.params?.copyFromId}
                 copyMode={route.params?.copyMode}
                 customer={route.params?.customer}
+                visitId={route.params?.visitId}
                 onBack={() => navigation.goBack()}
                 onOpenProfile={() => navigation.navigate("FirmProfile")}
                 onGoSign={(formId) => navigation.replace("TreatmentSign", { formId })}

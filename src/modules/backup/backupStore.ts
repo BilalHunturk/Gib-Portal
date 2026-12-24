@@ -1,4 +1,5 @@
 import { getDatabase, initDatabase } from "../../storage/database";
+import { initAgendaTables } from "../agenda/agendaDb";
 import { listCancelRequestEttns } from "../cancel/cancelRequestStore";
 import { initFirmTables, mergeManualEdits } from "../firms/firmDb";
 import { initOfferTables } from "../offer/offerDb";
@@ -34,6 +35,7 @@ export function ensureBackupTables(): Promise<void> {
       await initFirmTables();
       await initPlanTables();
       await initOfferTables();
+      await initAgendaTables();
       const db = getDatabase();
       await db.runAsync(
         `CREATE TABLE IF NOT EXISTS drive_sync (key TEXT PRIMARY KEY NOT NULL, fileId TEXT NOT NULL, version TEXT NOT NULL, syncedAt TEXT NOT NULL)`
@@ -143,8 +145,8 @@ export async function dumpAppData(): Promise<AppDataFile["tables"]> {
 }
 
 /**
- * Yedekteki satırları ekler; telefonda zaten olan kayıtlar değişmez (teklif ve risk
- * analizinde yenisi kalır). Silinen form numaraları iki taraftan birleştirilir;
+ * Yedekteki satırları ekler; telefonda zaten olan kayıtlar değişmez (teklif, risk
+ * analizi ve ajandada yenisi kalır). Silinen form numaraları iki taraftan birleştirilir;
  * firmalarda elle yazılanlar korunur. Alınan teklif ve risk analizi sayısını döner.
  */
 export async function restoreAppData(data: AppDataFile): Promise<number> {
@@ -168,7 +170,7 @@ export async function restoreAppData(data: AppDataFile): Promise<number> {
           : `INSERT OR IGNORE ${values}`,
         ...cols.map((c) => (row[c] === undefined ? null : row[c]))
       );
-      if (isDocument) documents += Number(result.changes);
+      if (isDocument && !table.startsWith("agenda_")) documents += Number(result.changes);
     }
   }
 

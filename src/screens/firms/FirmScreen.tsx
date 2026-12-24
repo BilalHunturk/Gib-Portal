@@ -8,7 +8,8 @@ import { formatTreatmentDateRange, formatTrDate } from "../../modules/treatment/
 import type { SavedBuyer } from "../../modules/buyers/buyer.types";
 import type { FirmAddress, FirmField } from "../../modules/firms/firm.types";
 import { firmToBuyer } from "../../modules/firms/firmBuyer";
-import { getFirm, initFirmTables, retryDetails, saveAddress, updateFirm } from "../../modules/firms/firmDb";
+import { isManualFirm } from "../../modules/agenda/agendaRules";
+import { deleteManualFirm, getFirm, initFirmTables, retryDetails, saveAddress, updateFirm } from "../../modules/firms/firmDb";
 import { startImport, useImportState } from "../../modules/firms/firmImporter";
 import { FirmDocuments, documentsOf } from "../../modules/firms/firmDocuments";
 import { initOfferTables, listOffers } from "../../modules/offer/offerDb";
@@ -20,6 +21,7 @@ import { useGib } from "../../session/GibSession";
 import { Button, colors, spacing } from "../../ui";
 import { statusBadge } from "../treatment/TreatmentArchiveScreen";
 import { ScreenHeader, Section, styles } from "../treatment/common";
+import { AgendaSection } from "./AgendaSection";
 import { EditSheet } from "./EditSheet";
 import { mapLink, telLink } from "./firmLinks";
 
@@ -130,6 +132,17 @@ export function FirmScreen({
     );
   }
 
+  function confirmDelete() {
+    Alert.alert("Firma silinsin mi?", "Firmanın telefonu ve adresi silinir; geri alınamaz. Belgeleri ve ajandadaki kayıtları kalır.", [
+      { text: "Vazgeç", style: "cancel" },
+      {
+        text: "Sil",
+        style: "destructive",
+        onPress: () => deleteManualFirm(firm.id).then(onBack, (err) => Alert.alert("Silinemedi", String(err?.message ?? err))),
+      },
+    ]);
+  }
+
   function open(url: string, failure: string) {
     Linking.openURL(url).catch(() => Alert.alert(failure));
   }
@@ -206,7 +219,7 @@ export function FirmScreen({
             );
           })}
           {firm.ayrintiDurumu === "tamam" && addresses.length === 0 ? (
-            <Text style={styles.muted}>Faturada adres yazmıyor. Adresi elle ekleyebilirsiniz.</Text>
+            <Text style={styles.muted}>{isManualFirm(firm.id) ? "Adres yazılmamış." : "Faturada adres yazmıyor. Adresi elle ekleyebilirsiniz."}</Text>
           ) : null}
           {firm.ayrintiDurumu === "bekliyor" ? <Text style={styles.muted}>Son faturadaki adres henüz alınmadı.</Text> : null}
           {firm.ayrintiDurumu === "alinamadi" ? (
@@ -235,6 +248,8 @@ export function FirmScreen({
           </View>
         </Section>
 
+        <AgendaSection firmId={firm.id} />
+
         <DocumentSection
           title="İlaçlama formları"
           items={documents.forms}
@@ -255,20 +270,24 @@ export function FirmScreen({
           onOpen={(o) => onOpenOffer(o.id)}
         />
 
-        <Section title={`Faturalar (${firm.faturaSayisi})`}>
-          {invoices.length === 0 ? (
-            <Text style={styles.muted}>Fatura tarihleri bu telefonda yok; Firmalar ekranından yenileyin.</Text>
-          ) : null}
-          {invoiceRows.map((i) => (
-            <View key={i.ettn} style={[styles.row, { justifyContent: "space-between" }]}>
-              <Text style={{ color: colors.text }}>{formatTrDate(i.tarih)}</Text>
-              <Text style={styles.muted}>{i.tutar ? `${i.tutar} TL` : i.belgeNo}</Text>
-            </View>
-          ))}
-          {invoiceRows.length < invoices.length ? (
-            <Button title={`Tümünü göster (${invoices.length})`} variant="ghost" size="sm" onPress={() => setShowAll(true)} />
-          ) : null}
-        </Section>
+        {isManualFirm(firm.id) ? (
+          <Button title="Firmayı sil" variant="danger" onPress={confirmDelete} />
+        ) : (
+          <Section title={`Faturalar (${firm.faturaSayisi})`}>
+            {invoices.length === 0 ? (
+              <Text style={styles.muted}>Fatura tarihleri bu telefonda yok; Firmalar ekranından yenileyin.</Text>
+            ) : null}
+            {invoiceRows.map((i) => (
+              <View key={i.ettn} style={[styles.row, { justifyContent: "space-between" }]}>
+                <Text style={{ color: colors.text }}>{formatTrDate(i.tarih)}</Text>
+                <Text style={styles.muted}>{i.tutar ? `${i.tutar} TL` : i.belgeNo}</Text>
+              </View>
+            ))}
+            {invoiceRows.length < invoices.length ? (
+              <Button title={`Tümünü göster (${invoices.length})`} variant="ghost" size="sm" onPress={() => setShowAll(true)} />
+            ) : null}
+          </Section>
+        )}
       </ScrollView>
 
       {editing?.kind === "firm" ? (

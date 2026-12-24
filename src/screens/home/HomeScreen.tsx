@@ -4,14 +4,17 @@ import React, { useCallback, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import type { Visit } from "../../modules/agenda/agenda.types";
+import { loadVisits } from "../../modules/agenda/agendaDb";
+import { dayVisits, leftovers } from "../../modules/agenda/agendaRules";
 import { requestBackup } from "../../modules/backup/driveBackup";
 import { HomeSummary, UNINVOICED_DAYS, homeSummary } from "../../modules/home/homeSummary";
 import { formatTreatmentDateRange } from "../../modules/treatment/formHtml";
 import { isProfileComplete } from "../../modules/treatment/formRules";
 import { getFirmProfile, initTreatmentTables, listForms } from "../../modules/treatment/treatmentDb";
 import type { TreatmentForm } from "../../modules/treatment/treatment.types";
-import { useGib } from "../../session/GibSession";
-import { Button, EnvBadge, SideMenu, SideMenuItem, colors, radius, spacing, touchTarget } from "../../ui";
+import { MenuButton } from "../../navigation/MenuButton";
+import { Button, EnvBadge, colors, spacing, touchTarget } from "../../ui";
 import { NewDocumentKind, NewDocumentPrompt } from "../documents/NewDocumentPrompt";
 import type { FormFilter } from "../treatment/TreatmentArchiveScreen";
 import { statusBadge } from "../treatment/TreatmentArchiveScreen";
@@ -25,18 +28,15 @@ type Props = {
   onOpenPlan: (planId: string) => void;
   onOpenOffer: (offerId: string) => void;
   onOpenProfile: () => void;
-  /** Yan menüdeki ayar ekranları. */
-  menu: SideMenuItem[];
+  onOpenAgenda: () => void;
 };
 
-type Loaded = HomeSummary & { firmaAdi: string; complete: boolean };
+type Loaded = HomeSummary & { firmaAdi: string; complete: boolean; visits: Visit[]; missed: number };
 
 /** Açılış ekranı: yeni iş düğmeleri, bekleyen işler ve son ilaçlamalar. */
-export function HomeScreen({ onNewForm, onNewInvoice, onOpenForm, onOpenForms, onOpenPlan, onOpenOffer, onOpenProfile, menu }: Props) {
+export function HomeScreen({ onNewForm, onNewInvoice, onOpenForm, onOpenForms, onOpenPlan, onOpenOffer, onOpenProfile, onOpenAgenda }: Props) {
   const insets = useSafeAreaInsets();
-  const { status, requireGib, logout } = useGib();
   const [data, setData] = useState<Loaded | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [creating, setCreating] = useState<NewDocumentKind | null>(null);
 
   useFocusEffect(
@@ -44,10 +44,13 @@ export function HomeScreen({ onNewForm, onNewInvoice, onOpenForm, onOpenForms, o
       let active = true;
       (async () => {
         await initTreatmentTables();
-        const [forms, profile] = await Promise.all([listForms(), getFirmProfile()]);
+        const [forms, profile, visits] = await Promise.all([listForms(), getFirmProfile(), loadVisits()]);
         if (!active) return;
+        const today = dayjs().format("YYYY-MM-DD");
         setData({
-          ...homeSummary(forms, dayjs().format("YYYY-MM-DD")),
+          ...homeSummary(forms, today),
+          visits: dayVisits(visits, today),
+          missed: leftovers(visits, today).length,
           firmaAdi: profile.firmaAdi.trim(),
           complete: isProfileComplete(profile),
         });
@@ -58,8 +61,6 @@ export function HomeScreen({ onNewForm, onNewInvoice, onOpenForm, onOpenForms, o
       };
     }, [])
   );
-
-  const signedIn = status === "in" || status === "expired";
 
   return (
     <View style={[common.screen, { paddingTop: insets.top + spacing.sm }]}>
@@ -75,16 +76,7 @@ export function HomeScreen({ onNewForm, onNewInvoice, onOpenForm, onOpenForms, o
             </Text>
           ) : null}
         </View>
-        <Pressable
-          onPress={() => setMenuOpen(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Menüyü aç"
-          style={({ pressed }) => [styles.menuButton, pressed && { backgroundColor: colors.primarySoft }]}
-        >
-          <View style={styles.menuBar} />
-          <View style={styles.menuBar} />
-          <View style={styles.menuBar} />
-        </Pressable>
+        <MenuButton />
       </View>
 
       <ScrollView contentContainerStyle={[common.content, { paddingBottom: spacing.xl }]}>
@@ -101,6 +93,20 @@ export function HomeScreen({ onNewForm, onNewInvoice, onOpenForm, onOpenForms, o
           <Quick title="+ Teklif" onPress={() => setCreating("offer")} />
           <Quick title="+ Fatura" onPress={onNewInvoice} />
         </View>
+
+        <Section title="Bugün gidilecekler">
+          {data && !data.visits.length ? <Text style={common.muted}>Bugüne yazılmış firma yok.</Text> : null}
+          {data?.visits.map((v) => (
+            <Pressable key={v.id} style={styles.line} onPress={onOpenAgenda} accessibilityRole="button">
+              <Text style={[styles.lineTitle, { flex: 1 }, v.durum === "yapildi" && styles.lineDone]} numberOfLines={1}>
+                {v.durum === "yapildi" ? `✓ ${v.ad}` : v.ad}
+              </Text>
+              {v.saat ? <Text style={common.muted}>{v.saat}</Text> : null}
+            </Pressable>
+          ))}
+          {data?.missed ? <Waiting label="Önceki günlerden kalan" count={data.missed} onPress={onOpenAgenda} /> : null}
+          <Button title="Ajandayı aç" variant="secondary" size="sm" onPress={onOpenAgenda} />
+        </Section>
 
         <Section title="Bekleyen işler">
           {data && !data.unsigned && !data.uninvoiced ? <Text style={common.muted}>Bekleyen iş yok.</Text> : null}
@@ -134,17 +140,6 @@ export function HomeScreen({ onNewForm, onNewInvoice, onOpenForm, onOpenForms, o
       </ScrollView>
 
       <NewDocumentPrompt kind={creating} onClose={() => setCreating(null)} onOpenPlan={onOpenPlan} onOpenOffer={onOpenOffer} />
-
-      <SideMenu
-        visible={menuOpen}
-        onClose={() => setMenuOpen(false)}
-        groups={[menu]}
-        footer={
-          signedIn
-            ? { label: "GİB oturumunu kapat", onPress: logout }
-            : { label: "GİB'e giriş yap", onPress: () => requireGib(), disabled: status !== "out" }
-        }
-      />
     </View>
   );
 }
@@ -172,11 +167,10 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: spacing.lg, paddingBottom: spacing.xs, gap: spacing.sm },
   titleRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: spacing.sm },
   title: { fontSize: 26, fontWeight: "800", color: colors.text },
-  menuButton: { width: touchTarget, height: touchTarget, alignItems: "center", justifyContent: "center", gap: 5, borderRadius: radius.md },
-  menuBar: { width: 22, height: 2.5, borderRadius: 2, backgroundColor: colors.text },
   quick: { paddingHorizontal: spacing.xs, minHeight: touchTarget },
   line: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minHeight: touchTarget },
   lineTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
+  lineDone: { textDecorationLine: "line-through", color: colors.textMuted },
   count: { minWidth: 32, height: 32, borderRadius: 16, paddingHorizontal: spacing.sm, alignItems: "center", justifyContent: "center", backgroundColor: colors.warningSoft },
   countText: { color: colors.warning, fontWeight: "800", fontSize: 15 },
 });

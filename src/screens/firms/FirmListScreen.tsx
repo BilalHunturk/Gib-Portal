@@ -1,17 +1,20 @@
 import { useFocusEffect } from "@react-navigation/native";
 import dayjs from "dayjs";
+import * as Crypto from "expo-crypto";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { FirmRecord } from "../../modules/firms/firm.types";
-import { initFirmTables, listFirms, retryDetails } from "../../modules/firms/firmDb";
+import { mergeManualFirms } from "../../modules/agenda/agendaDb";
+import { addManualFirm, initFirmTables, listFirms, retryDetails } from "../../modules/firms/firmDb";
 import { ImportState, countMissingWeeks, startImport, stopImport, useImportState } from "../../modules/firms/firmImporter";
 import { isRecent, matchesFirm } from "../../modules/firms/firmRules";
 import { formatTrDate } from "../../modules/treatment/formHtml";
 import { useGib } from "../../session/GibSession";
-import { Button, SegmentedControl, colors, spacing } from "../../ui";
+import { Button, FloatingButton, SegmentedControl, colors, spacing } from "../../ui";
 import { ScreenHeader, styles } from "../treatment/common";
+import { EditSheet } from "./EditSheet";
 
 type Props = { onOpenFirm: (firmId: string) => void };
 type Filter = "all" | "recent" | "old";
@@ -39,10 +42,12 @@ export function FirmListScreen({ onOpenFirm }: Props) {
   const [missingWeeks, setMissingWeeks] = useState(0);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(() => {
     (async () => {
       await initFirmTables();
+      await mergeManualFirms();
       const [firms, missing] = await Promise.all([listFirms(), countMissingWeeks()]);
       setRecords(firms);
       setMissingWeeks(missing);
@@ -65,6 +70,23 @@ export function FirmListScreen({ onOpenFirm }: Props) {
   );
   const waiting = all.filter((r) => r.firm.ayrintiDurumu === "bekliyor").length;
   const failed = all.filter((r) => r.firm.ayrintiDurumu === "alinamadi").length;
+
+  /** Faturalardan hiç firma alınmadıysa ilk aktarım anlatılır; elle eklenenler sayılmaz. */
+  const imported = all.some((r) => r.firm.faturaSayisi > 0);
+
+  async function addFirm(values: Record<string, string>) {
+    setAdding(false);
+    try {
+      const { id, existed } = await addManualFirm(
+        { ad: values.ad, telefon: values.telefon, adres: values.adres, ilce: values.ilce, sehir: values.sehir },
+        Crypto.randomUUID()
+      );
+      if (existed) Alert.alert("Bu firma zaten var", "Kayıtlı firma açılıyor; telefon ve adresi oradan düzeltebilirsiniz.");
+      onOpenFirm(id);
+    } catch (err: any) {
+      Alert.alert("Firma eklenemedi", err?.message ?? String(err));
+    }
+  }
 
   const start = (retryFailed = false) => requireGib(() => void runImport(retryFailed));
 
@@ -93,7 +115,7 @@ export function FirmListScreen({ onOpenFirm }: Props) {
       waiting ? `${waiting} firmanın adresi` : "",
     ].filter(Boolean);
 
-    if (all.length === 0) {
+    if (!imported) {
       return (
         <View style={styles.card}>
           {reason ? <Text style={{ color: colors.danger }}>{reason}</Text> : null}
@@ -129,9 +151,9 @@ export function FirmListScreen({ onOpenFirm }: Props) {
         title="Firmalar"
         subtitle={all.length ? `${all.length} firma` : undefined}
         right={
-          all.length && !importState.calisiyor && !missingWeeks && !waiting ? (
-            <Button title="Yenile" variant="secondary" size="sm" onPress={() => start()} />
-          ) : undefined
+          imported && !importState.calisiyor && !missingWeeks && !waiting ? (
+            <Button title="Yenile" variant="ghost" size="sm" onPress={() => start()} />
+          ) : null
         }
       />
 
@@ -175,6 +197,22 @@ export function FirmListScreen({ onOpenFirm }: Props) {
           ) : null
         }
       />
+      <FloatingButton title="+ Firma ekle" onPress={() => setAdding(true)} />
+      {adding ? (
+        <EditSheet
+          title="Yeni firma"
+          required="ad"
+          fields={[
+            { key: "ad", label: "Ad", value: "" },
+            { key: "telefon", label: "Telefon", value: "", keyboardType: "phone-pad" },
+            { key: "adres", label: "Adres", value: "", multiline: true },
+            { key: "ilce", label: "Mahalle / ilçe", value: "" },
+            { key: "sehir", label: "Şehir", value: "" },
+          ]}
+          onClose={() => setAdding(false)}
+          onSave={addFirm}
+        />
+      ) : null}
     </View>
   );
 }
@@ -190,7 +228,9 @@ const FirmRow = React.memo(function FirmRow({
     addresses[0]?.ilce ||
     addresses[0]?.sehir ||
     (firm.ayrintiDurumu === "tamam" && addresses.length === 0 ? "adres yok" : "");
-  const info = [place, `son fatura ${formatTrDate(firm.sonFatura)}`, `${firm.faturaSayisi} fatura`];
+  const info = firm.faturaSayisi
+    ? [place, `son fatura ${formatTrDate(firm.sonFatura)}`, `${firm.faturaSayisi} fatura`]
+    : [place, "elle eklendi"];
   return (
     <Pressable style={[styles.card, { gap: spacing.xs }]} onPress={() => onOpen(firm.id)} accessibilityRole="button">
       <Text style={{ fontSize: 16, fontWeight: "800", color: colors.text }} numberOfLines={2}>

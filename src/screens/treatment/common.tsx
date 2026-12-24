@@ -1,6 +1,7 @@
 import React, { ReactNode, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
+import { MenuButton } from "../../navigation/MenuButton";
 import { colors, radius, spacing, touchTarget, typography } from "../../ui";
 
 export function ScreenHeader({
@@ -8,11 +9,14 @@ export function ScreenHeader({
   subtitle,
   onBack,
   right,
+  menu = true,
 }: {
   title: string;
   subtitle?: string;
   onBack?: () => void;
   right?: ReactNode;
+  /** Pencere içinde açılan başlıkta ☰ olmaz; menü arkadaki sayfayı değiştirirdi. */
+  menu?: boolean;
 }) {
   return (
     <View style={styles.header}>
@@ -26,6 +30,7 @@ export function ScreenHeader({
         {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       </View>
       {right}
+      {menu ? <MenuButton /> : null}
     </View>
   );
 }

@@ -104,12 +104,14 @@ type Props = {
   copyMode?: "copy" | "correction";
   /** Firma ekranından açılınca müşterisi dolu yeni form. */
   customer?: CustomerDraft;
+  /** Ajandadaki karttan açıldıysa; imzalanınca o ziyaret "yapıldı" olur. */
+  visitId?: string;
   onBack: () => void;
   onOpenProfile: () => void;
   onGoSign: (formId: string) => void;
 };
 
-export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", customer, onBack, onOpenProfile, onGoSign }: Props) {
+export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", customer, visitId, onBack, onOpenProfile, onGoSign }: Props) {
   const insets = useSafeAreaInsets();
   const [form, setForm] = useState<TreatmentForm | null>(null);
   const [profile, setProfile] = useState<FirmProfile | null>(null);
@@ -157,7 +159,7 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
         existing ??
         (source
           ? draftFromForm(source, Crypto.randomUUID(), new Date(), copyMode)
-          : { ...newForm(p), ...(customer ? customerFields(customer) : {}) });
+          : { ...newForm(p), ...(customer ? customerFields(customer) : {}), ...(visitId ? { visitId } : {}) });
       setTarihText(isoToTr(f.tarih));
       lastValidStart.current = f.tarih;
       setBitisTarihiText(f.bitisTarihi ? isoToTr(f.bitisTarihi) : "");

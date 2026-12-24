@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { KeyboardTypeOptions, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { KeyboardTypeOptions, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button, Field, colors, radius, spacing, typography } from "../../ui";
@@ -24,20 +24,22 @@ export function EditSheet({ title, fields, required, onSave, onClose }: Props) {
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Kapat" />
+      <Pressable style={[styles.backdrop, { minHeight: insets.top + spacing.sm }]} onPress={onClose} accessibilityLabel="Kapat" />
       <View style={[styles.sheet, { paddingBottom: spacing.lg + (keyboard || insets.bottom) }]}>
         <Text style={typography.title}>{title}</Text>
-        {fields.map((f) => (
-          <Field
-            key={f.key}
-            label={f.label}
-            value={values[f.key]}
-            onChangeText={(t) => setValues((v) => ({ ...v, [f.key]: t }))}
-            keyboardType={f.keyboardType}
-            autoCapitalize={f.keyboardType === "email-address" ? "none" : undefined}
-            multiline={f.multiline}
-          />
-        ))}
+        <ScrollView style={styles.fields} contentContainerStyle={{ gap: spacing.md }} keyboardShouldPersistTaps="handled">
+          {fields.map((f) => (
+            <Field
+              key={f.key}
+              label={f.label}
+              value={values[f.key]}
+              onChangeText={(t) => setValues((v) => ({ ...v, [f.key]: t }))}
+              keyboardType={f.keyboardType}
+              autoCapitalize={f.keyboardType === "email-address" ? "none" : undefined}
+              multiline={f.multiline}
+            />
+          ))}
+        </ScrollView>
         <View style={{ flexDirection: "row", gap: spacing.sm }}>
           <Button title="Vazgeç" variant="ghost" onPress={onClose} />
           <Button
@@ -54,11 +56,14 @@ export function EditSheet({ title, fields, required, onSave, onClose }: Props) {
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.35)" },
+  // Klavye açılınca pencere kısalır, kutular içinde kayar; düğmeler hep görünür.
   sheet: {
+    flexShrink: 1,
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     padding: spacing.lg,
     gap: spacing.md,
   },
+  fields: { flexGrow: 0, flexShrink: 1 },
 });

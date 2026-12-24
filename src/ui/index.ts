@@ -3,6 +3,7 @@ export { Field } from "./Field";
 export { SegmentedControl } from "./SegmentedControl";
 export { Disclosure } from "./Disclosure";
 export { Button } from "./Button";
+export { FLOATING_BUTTON_HEIGHT, FloatingButton } from "./FloatingButton";
 export { Badge, EnvBadge } from "./Badge";
 export { useKeyboardInset } from "./useKeyboardInset";
 export { SideMenu } from "./SideMenu";

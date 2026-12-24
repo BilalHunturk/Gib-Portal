@@ -209,8 +209,10 @@ export function draftFromForm(
     return { ...draft, replacesId: old.id, invoiceEttn, invoiceBelgeNo };
   }
   const today = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+  // Düzeltme aynı ziyarette kalır; kopya yeni bir iştir.
+  const { visitId: _visitId, ...copy } = draft;
   return {
-    ...draft,
+    ...copy,
     tarih: today,
     bitisTarihi: today,
     baslangicSaati: `${pad2(now.getHours())}:${pad2(now.getMinutes())}`,

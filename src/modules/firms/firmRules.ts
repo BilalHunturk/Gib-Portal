@@ -52,7 +52,9 @@ export function toFirmInvoice(
   };
 }
 
+/** Son bir yılda faturası olan ya da elle eklenmiş (faturasız) firma. */
 export function isRecent(firm: Pick<Firm, "sonFatura">, today: string): boolean {
+  if (!firm.sonFatura) return true;
   return firm.sonFatura >= dayjs(today).subtract(RECENT_DAYS, "day").format(DAY);
 }
 

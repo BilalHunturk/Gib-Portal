@@ -1,9 +1,7 @@
-import React, { useRef } from "react";
+import React from "react";
 import {
   ActivityIndicator,
-  Alert,
   Keyboard,
-  Linking,
   Modal,
   Platform,
   Pressable,
@@ -23,7 +21,7 @@ import { GibService } from "../../services/gib";
 import { extractSmsCode } from "./smsCode";
 import { useSmsApproval } from "./useSmsApproval";
 import { useSmsAutoFill } from "./useSmsAutoFill";
-import { requestSmsReadPermission, SmsConsent } from "../../../modules/sms-consent";
+import { SmsConsent } from "../../../modules/sms-consent";
 
 type Props = {
   visible: boolean;
@@ -107,46 +105,12 @@ function SmsApprovalSheet({
 }: Omit<Props, "visible">) {
   const approval = useSmsApproval({ gib, documents, onApproved });
   // Kod gönderilirken dinlemeye başlanır ki hızlı gelen SMS kaçmasın.
-  const autoFill = useSmsAutoFill(
+  useSmsAutoFill(
     approval.step === "code" || (approval.step === "confirm" && approval.busy),
     approval.sentAt,
     approval.setCode
   );
 
-  // İlk seferde SMS okuma izni sorulur; verilirse kod sormadan kutuya gelir.
-  // Reddedilse de SMS gönderilir (her mesajda soran yönteme düşülür).
-  const asking = useRef(false);
-  async function sendCodeWithSmsAccess() {
-    if (asking.current) return;
-    asking.current = true;
-    try {
-      await requestSmsReadPermission();
-    } finally {
-      asking.current = false;
-    }
-    approval.sendCode();
-  }
-
-  // SMS izni yoksa: önce izin sorulur. Android dosyadan kurulan uygulamalarda
-  // izni engelleyebilir ("kısıtlı ayar"); o zaman ayarı nasıl açacağı anlatılır.
-  async function enableAutoFill() {
-    if (await requestSmsReadPermission()) {
-      autoFill.recheck();
-      return;
-    }
-    Alert.alert(
-      "Kod kendiliğinden gelsin",
-      "Telefon SMS iznini engelledi. Bir kez açmanız yeterli:\n\n" +
-        "1. \"Ayarları aç\"a dokunun.\n" +
-        "2. Sağ üstteki ⋮ menüsünden \"Kısıtlı ayarlara izin ver\"i seçin.\n" +
-        "3. \"İzinler\" → \"SMS\" → \"İzin ver\".\n" +
-        "4. Uygulamaya geri dönün.",
-      [
-        { text: "Vazgeç", style: "cancel" },
-        { text: "Ayarları aç", onPress: () => Linking.openSettings() },
-      ]
-    );
-  }
   const insets = useSafeAreaInsets();
   // Klavye açıkken kart onun üstünde, kapalıyken nav bar'ın üstünde durur.
   const keyboardInset = useKeyboardInset();
@@ -254,14 +218,6 @@ function SmsApprovalSheet({
                     : "Yeni kod iste"}
                 </Text>
               </Pressable>
-
-              {SmsConsent && !autoFill.direct ? (
-                <Pressable onPress={enableAutoFill} hitSlop={8}>
-                  <Text style={styles.autoFillLink}>
-                    Kod her seferinde izin sormadan gelsin
-                  </Text>
-                </Pressable>
-              ) : null}
             </>
           ) : null}
 
@@ -296,7 +252,7 @@ function SmsApprovalSheet({
           {approval.step === "confirm" ? (
             <Pressable
               style={[styles.primary, approval.busy && styles.disabled]}
-              onPress={sendCodeWithSmsAccess}
+              onPress={approval.sendCode}
               disabled={approval.busy}
             >
               {approval.busy ? (
@@ -422,12 +378,6 @@ const styles = StyleSheet.create({
     color: "#1f6feb",
     fontWeight: "700",
     textAlign: "center",
-  },
-  autoFillLink: {
-    color: "#1f6feb",
-    fontSize: 13,
-    textAlign: "center",
-    textDecorationLine: "underline",
   },
   error: {
     color: "#b00020",

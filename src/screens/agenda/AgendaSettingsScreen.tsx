@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
+import React, { useCallback, useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -16,9 +17,11 @@ export function AgendaSettingsScreen({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false);
   const month = addMonths(monthOf(toDay(new Date())), 1);
 
-  useEffect(() => {
-    getOffDays().then(setOffDays).catch(failed);
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      getOffDays().then(setOffDays).catch(failed);
+    }, [])
+  );
 
   function toggle(day: number) {
     const next = offDays.includes(day) ? offDays.filter((d) => d !== day) : [...offDays, day].sort();

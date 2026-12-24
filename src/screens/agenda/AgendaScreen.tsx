@@ -114,7 +114,7 @@ export function AgendaScreen({ onOpenFirm, onOpenForm }: Props) {
   const offDays = useMemo(() => agenda?.offDays ?? [], [agenda]);
   const byId = useMemo(() => new Map(firms.map((f) => [f.id, f])), [firms]);
   const waiting = useMemo(() => waitingList({ today, firms, visits }), [today, firms, visits]);
-  const action = useMemo(() => monthAction({ today, selected: day, firms, visits, offDays }), [today, day, firms, visits, offDays]);
+  const action = useMemo(() => monthAction({ today, selected: day, firms, visits, deleted: agenda?.deleted, offDays }), [today, day, firms, visits, agenda, offDays]);
   const counts = useMemo(() => {
     const out = new Map<string, { fixed: number; draft: number }>();
     for (const v of visits) {

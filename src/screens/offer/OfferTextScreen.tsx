@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -7,25 +7,21 @@ import { getOfferText, initOfferTables, saveOfferText } from "../../modules/offe
 import { DEFAULT_OFFER_TEXT } from "../../modules/offer/offerRules";
 import { Button, Field, spacing, useKeyboardInset } from "../../ui";
 import { ScreenHeader, styles } from "../treatment/common";
+import { useEditedCopy } from "../useEditedCopy";
+
+const readText = () => initOfferTables().then(getOfferText);
 
 /** Her teklifte aynı kalan metin; bir kez yazılır. */
 export function OfferTextScreen({ onBack }: { onBack: () => void }) {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardInset();
-  const [text, setText] = useState<OfferText | null>(null);
+  const { value: text, setValue: setText, ready, toSave } = useEditedCopy<OfferText>(DEFAULT_OFFER_TEXT, readText);
 
-  useEffect(() => {
-    initOfferTables()
-      .then(getOfferText)
-      .then(setText, (err) => Alert.alert("Metin okunamadı", String(err?.message ?? err)));
-  }, []);
-
-  const set = (key: keyof OfferText) => (value: string) => setText((t) => (t ? { ...t, [key]: value } : t));
+  const set = (key: keyof OfferText) => (value: string) => setText((t) => ({ ...t, [key]: value }));
 
   async function save() {
-    if (!text) return;
     try {
-      await saveOfferText(text);
+      await saveOfferText(await toSave());
       onBack();
     } catch (err: any) {
       Alert.alert("Kaydedilemedi", err?.message ?? String(err));
@@ -35,7 +31,7 @@ export function OfferTextScreen({ onBack }: { onBack: () => void }) {
   return (
     <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
       <ScreenHeader title="Teklif metni" subtitle="Bütün yeni tekliflerde kullanılır" onBack={onBack} />
-      {text ? (
+      {ready ? (
         <ScrollView
           contentContainerStyle={[styles.content, { paddingBottom: spacing.xl + insets.bottom + keyboard }]}
           keyboardShouldPersistTaps="handled"

@@ -139,6 +139,7 @@ export const APP_DATA_TABLES = [
   "cancel_requests",
   "firms",
   "firm_addresses",
+  "firm_merges",
   "placement_plans",
   "plan_numbers",
   "offers",

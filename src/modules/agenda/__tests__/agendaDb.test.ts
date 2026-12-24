@@ -6,11 +6,11 @@ jest.mock("../../../storage/database", () => ({ initDatabase: async () => undefi
 jest.mock("expo-crypto", () => ({ randomUUID: () => `id${++mockId}` }));
 
 import type { FirmInvoice } from "../../firms/firm.types";
-import { addManualFirm, deleteManualFirm, getFirm, listFirms, saveAddress, saveWeek } from "../../firms/firmDb";
+import { addManualFirm, deleteManualFirm, getFirm, listFirms, saveAddress, saveDetail, saveWeek, updateFirm } from "../../firms/firmDb";
 import { draftFromForm } from "../../treatment/formRules";
 import { saveForm } from "../../treatment/treatmentDb";
-import { addVisit, prefsOf, sendToWaiting, toggleDone } from "../agendaActions";
-import { commit, initAgendaTables, loadAgenda, markFormSigned, prepareMonth } from "../agendaDb";
+import { addVisit, confirmMonth, editVisit, prefsOf, removeVisit, sendToWaiting, toggleDone } from "../agendaActions";
+import { commit, initAgendaTables, loadAgenda, markFormSigned, mergeManualFirms, prepareMonth } from "../agendaDb";
 import { visitFormTarget } from "../visitForm";
 
 const ID = "vkn:1234567890";
@@ -106,6 +106,93 @@ it("elle firma sonradan faturadan gelince ziyaret, ayar, adres ve telefon ona ge
   expect(agenda.firms[0]).toMatchObject({ id: ID, aylik: false, telefon: "0555" });
   expect(agenda.visits[0].firmId).toBe(ID);
   expect((await getFirm(ID))!.addresses.map((a) => [a.adres, a.ana])).toEqual([["Cad 1", true], ["Depo", false]]);
+});
+
+describe("elle firma faturalı firmayla birleşince", () => {
+  const buyer = { type: "corporate", tel: "0362", eposta: "", adres: "X", mahalleSemtIlce: "", sehir: "" } as any;
+  const planned = async () => {
+    await addManualFirm({ ad: "Firma A" }, "1");
+    await commit(addVisit(await firmA(), { tarih: "2026-12-24" }, { id: "v", now: "2026-12-23" }));
+    return (await loadAgenda()).visits[0];
+  };
+
+  it.each([true, false])("elle yazılan telefon ve e-posta kalır (ayrıntı önce: %s)", async (detailFirst) => {
+    await addManualFirm({ ad: "Firma A", telefon: "0555" }, "1");
+    await updateFirm("el:1", { eposta: "a@b.c" });
+    await addInvoice();
+    if (detailFirst) await saveDetail(ID, "a", buyer);
+    await loadAgenda();
+    if (!detailFirst) await saveDetail(ID, "a", buyer);
+    expect((await getFirm(ID))!.firm).toMatchObject({ telefon: "0555", eposta: "a@b.c" });
+  });
+
+  it("faturalı firmada elle yazılmış telefon ezilmez", async () => {
+    await addInvoice();
+    await updateFirm(ID, { ad: "Başka", telefon: "0532" });
+    await addManualFirm({ ad: "Firma A", telefon: "0555" }, "1");
+    await updateFirm(ID, { ad: "Firma A" });
+    await loadAgenda();
+    expect((await getFirm(ID))!.firm.telefon).toBe("0532");
+  });
+
+  it("tek faturası iptal olsa da listede ve ziyareti bağlı kalır", async () => {
+    await planned();
+    await addInvoice();
+    await loadAgenda();
+    await addInvoice({ sayilir: false });
+    expect(await loadAgenda()).toMatchObject({ firms: [{ id: ID, sonGidis: null }], visits: [{ firmId: ID }] });
+  });
+
+  it("aynı anda iki kez birleştirmek hata vermez", async () => {
+    await planned();
+    await addInvoice();
+    await Promise.all([mergeManualFirms(), mergeManualFirms()]);
+    expect((await loadAgenda()).firms).toHaveLength(1);
+  });
+
+  it("açık kalmış ekrandan kaydedilen telefon ve adres yeni kayda yazılır", async () => {
+    await planned();
+    await addInvoice();
+    await loadAgenda();
+    await updateFirm("el:1", { telefon: "0555" });
+    await saveAddress({ id: "ek", firmId: "el:1", adres: "Depo", ilce: "", sehir: "", kaynak: "elle", ana: false });
+    expect(await getFirm("el:1")).toMatchObject({ firm: { id: ID, telefon: "0555" }, addresses: [{ adres: "Depo" }] });
+    await expect(updateFirm("yok", { telefon: "1" })).rejects.toThrow();
+  });
+
+  it("geri alma ve eski ekrandan işaretleme silinen firmaya bağlamaz", async () => {
+    const visit = await planned();
+    await addInvoice();
+    const undo = await commit(toggleDone(visit, "2026-12-24"));
+    await loadAgenda();
+    await undo();
+    expect((await loadAgenda()).visits[0]).toMatchObject({ firmId: ID, durum: "planlandi" });
+    await commit({ prefs: [prefsOf({ id: "el:1" }, { aylik: false }, "2026-12-24")] });
+    expect((await firmA()).aylik).toBe(false);
+  });
+});
+
+it("ayı yeniden hazırlamak bekletilen ya da taslağı silinen firmayı geri yazmaz", async () => {
+  await addInvoice();
+  await addInvoice({ ettn: "b", firmId: "vkn:2222222222", vknTckn: "2222222222", ad: "Firma B" });
+  await prepareMonth("2027-01");
+  const { visits } = await loadAgenda();
+  await commit(sendToWaiting(visits.find((v) => v.ad === "Firma A")!, await firmA(), "2026-12-28"));
+  await commit(removeVisit(visits.find((v) => v.ad === "Firma B")!, "2026-12-28"));
+  expect((await prepareMonth("2027-01")).count).toBe(0);
+  expect((await firmA()).bekliyor).toBe("2026-12-28");
+});
+
+it("ekran tazelenmeden yapılan ikinci işlem ilkini ezmez", async () => {
+  await addInvoice();
+  await prepareMonth("2027-01");
+  const stale = await loadAgenda();
+  await commit(editVisit(stale.visits[0], { tarih: "2027-01-20" }, "2026-12-28"));
+  await commit(confirmMonth(stale.visits, "2027-01", "2026-12-28"));
+  expect((await loadAgenda()).visits[0]).toMatchObject({ tarih: "2027-01-20", taslak: false });
+  await commit({ prefs: [prefsOf(stale.firms[0], { aylik: false }, "2026-12-28")] });
+  await commit({ prefs: [prefsOf(stale.firms[0], { bekliyor: "x" }, "2026-12-28")] });
+  expect(await firmA()).toMatchObject({ aylik: false, bekliyor: "x" });
 });
 
 it("aynı adda iki faturalı firma varsa elle eklenen birleştirilmez", async () => {

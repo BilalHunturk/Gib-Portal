@@ -6,7 +6,7 @@ import { fold } from "./firmRules";
 
 /** Elle eklenen firmanın kimliği böyle başlar; faturası olmasa da listede görünür. */
 const MANUAL_PREFIX = "el:";
-const LISTED = `(faturaSayisi > 0 OR id LIKE '${MANUAL_PREFIX}%')`;
+const LISTED = `(faturaSayisi > 0 OR id LIKE '${MANUAL_PREFIX}%' OR id IN (SELECT toId FROM firm_merges))`;
 
 const TABLES = [
   `CREATE TABLE IF NOT EXISTS firms (
@@ -48,6 +48,8 @@ const TABLES = [
    )`,
   `CREATE INDEX IF NOT EXISTS firm_invoices_firm ON firm_invoices (firmId, tarih)`,
   `CREATE TABLE IF NOT EXISTS firm_scan_weeks (start TEXT PRIMARY KEY NOT NULL)`,
+  // Elle eklenmiş firmanın hangi faturalı firmaya geçtiği; eski kimlik bir yerde kaldıysa yenisi bulunur.
+  `CREATE TABLE IF NOT EXISTS firm_merges (fromId TEXT PRIMARY KEY NOT NULL, toId TEXT NOT NULL)`,
 ];
 
 /** Tabloları hazırlanmış veritabanları; aramada her tuşta yeniden denenmesin. */
@@ -83,6 +85,13 @@ function manualFields(json: string): FirmField[] {
 const toFirm = (row: FirmRow): Firm => ({ ...row, elleAlanlar: manualFields(row.elleAlanlar) });
 const toAddress = (row: AddressRow): FirmAddress => ({ ...row, ana: Boolean(row.ana) });
 
+/** Elle eklenmişken faturalı firmaya geçen kaydın bugünkü kimliği; diğerlerinde aynısı. */
+export async function currentFirmId(id: string): Promise<string> {
+  if (!id.startsWith(MANUAL_PREFIX)) return id;
+  const row = (await getDatabase().getFirstAsync(`SELECT toId FROM firm_merges WHERE fromId = ?`, id)) as { toId: string } | null;
+  return row?.toId ?? id;
+}
+
 // ---- Tarama ----
 
 /** Firmanın sayı, tarih ve adını sayılan faturalarından yeniden hesaplar. */
@@ -94,8 +103,13 @@ async function refreshFirm(db: any, firmId: string): Promise<void> {
   const current = (await db.getFirstAsync(`SELECT * FROM firms WHERE id = ?`, firmId)) as FirmRow | null;
 
   if (invoices.length === 0) {
-    // Elle girilen bilgiler kaybolmasın diye kayıt durur; listede görünmez.
-    if (current) await db.runAsync(`UPDATE firms SET faturaSayisi = 0 WHERE id = ?`, firmId);
+    // Elle girilen bilgiler kaybolmasın diye kayıt durur; baştan elle eklenmediyse listede görünmez.
+    if (current) {
+      await db.runAsync(
+        `UPDATE firms SET faturaSayisi = 0, ilkFatura = '', sonFatura = '', ayrintiDurumu = 'tamam', ayrintiEttn = NULL WHERE id = ?`,
+        firmId
+      );
+    }
     return;
   }
 
@@ -284,8 +298,9 @@ export async function firmsByIds(ids: string[]): Promise<FirmRecord[]> {
     .map((row) => ({ firm: toFirm(row), addresses: addresses.filter((a) => a.firmId === row.id).map(toAddress) }));
 }
 
-export async function getFirm(id: string): Promise<(FirmRecord & { invoices: FirmInvoice[] }) | null> {
+export async function getFirm(firmId: string): Promise<(FirmRecord & { invoices: FirmInvoice[] }) | null> {
   const db = getDatabase();
+  const id = await currentFirmId(firmId);
   const row = (await db.getFirstAsync(`SELECT * FROM firms WHERE id = ?`, id)) as FirmRow | null;
   if (!row) return null;
   const addresses = (await db.getAllAsync(
@@ -304,11 +319,12 @@ export async function getFirm(id: string): Promise<(FirmRecord & { invoices: Fir
 }
 
 /** Elle yazılan alanlar işaretlenir; sonraki taramalar onları değiştirmez. */
-export async function updateFirm(id: string, changes: Partial<Pick<Firm, FirmField>>): Promise<void> {
+export async function updateFirm(firmId: string, changes: Partial<Pick<Firm, FirmField>>): Promise<void> {
   await inWriteQueue(async () => {
     const db = getDatabase();
+    const id = await currentFirmId(firmId);
     const row = (await db.getFirstAsync(`SELECT * FROM firms WHERE id = ?`, id)) as FirmRow | null;
-    if (!row) return;
+    if (!row) throw new Error("Firma kaydı bulunamadı.");
     const next = { ad: row.ad, telefon: row.telefon, eposta: row.eposta, ...changes };
     const manual = new Set([...manualFields(row.elleAlanlar), ...(Object.keys(changes) as FirmField[])]);
     await db.runAsync(
@@ -323,17 +339,19 @@ export async function updateFirm(id: string, changes: Partial<Pick<Firm, FirmFie
 }
 
 export async function saveAddress(address: FirmAddress): Promise<void> {
-  await getDatabase().runAsync(
-    `INSERT INTO firm_addresses (id, firmId, adres, ilce, sehir, kaynak, ana) VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON CONFLICT(id) DO UPDATE SET adres = excluded.adres, ilce = excluded.ilce, sehir = excluded.sehir, kaynak = excluded.kaynak`,
-    address.id,
-    address.firmId,
-    address.adres,
-    address.ilce,
-    address.sehir,
-    address.kaynak,
-    address.ana ? 1 : 0
-  );
+  await inWriteQueue(async () => {
+    await getDatabase().runAsync(
+      `INSERT INTO firm_addresses (id, firmId, adres, ilce, sehir, kaynak, ana) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET adres = excluded.adres, ilce = excluded.ilce, sehir = excluded.sehir, kaynak = excluded.kaynak`,
+      address.id,
+      await currentFirmId(address.firmId),
+      address.adres,
+      address.ilce,
+      address.sehir,
+      address.kaynak,
+      address.ana ? 1 : 0
+    );
+  });
 }
 
 /**
@@ -431,17 +449,35 @@ export async function manualFirmMatches(): Promise<[string, string][]> {
   });
 }
 
-/** Elle yazılan adres ve telefonu faturalı firmaya taşır, elle eklenen kaydı kaldırır. */
+/**
+ * Elle yazılan adres, telefon ve e-postayı faturalı firmaya taşır, elle eklenen
+ * kaydı kaldırır. Yazma sırasının içinde çağrılır.
+ */
 export async function absorbManualFirm(manualId: string, firmId: string): Promise<void> {
-  await inWriteQueue(async () => {
-    const db = getDatabase();
-    const has = await db.getFirstAsync(`SELECT 1 AS n FROM firm_addresses WHERE firmId = ? AND ana = 1`, firmId);
-    await db.runAsync(`UPDATE firm_addresses SET firmId = ?, ana = CASE WHEN ? THEN 0 ELSE ana END WHERE firmId = ?`, firmId, has ? 1 : 0, manualId);
-    await db.runAsync(
-      `UPDATE firms SET telefon = (SELECT telefon FROM firms WHERE id = ?) WHERE id = ? AND telefon = ''`,
-      manualId,
-      firmId
-    );
-    await db.runAsync(`DELETE FROM firms WHERE id = ?`, manualId);
-  });
+  const db = getDatabase();
+  const [from, to] = [
+    (await db.getFirstAsync(`SELECT * FROM firms WHERE id = ?`, manualId)) as FirmRow | null,
+    (await db.getFirstAsync(`SELECT * FROM firms WHERE id = ?`, firmId)) as FirmRow | null,
+  ];
+  if (!from || !to) return;
+  const has = await db.getFirstAsync(`SELECT 1 AS n FROM firm_addresses WHERE firmId = ? AND ana = 1`, firmId);
+  await db.runAsync(`UPDATE firm_addresses SET firmId = ?, ana = CASE WHEN ? THEN 0 ELSE ana END WHERE firmId = ?`, firmId, has ? 1 : 0, manualId);
+
+  // Elle yazılan, faturadan gelenin yerine geçer ve sonraki faturalarda da korunur.
+  const manual = new Set(manualFields(to.elleAlanlar));
+  const next = { telefon: to.telefon, eposta: to.eposta };
+  for (const field of ["telefon", "eposta"] as const) {
+    if (!from[field] || manual.has(field)) continue;
+    next[field] = from[field];
+    manual.add(field);
+  }
+  await db.runAsync(
+    `UPDATE firms SET telefon = ?, eposta = ?, elleAlanlar = ? WHERE id = ?`,
+    next.telefon,
+    next.eposta,
+    JSON.stringify([...manual].sort()),
+    firmId
+  );
+  await db.runAsync(`INSERT OR REPLACE INTO firm_merges (fromId, toId) VALUES (?, ?)`, manualId, firmId);
+  await db.runAsync(`DELETE FROM firms WHERE id = ?`, manualId);
 }

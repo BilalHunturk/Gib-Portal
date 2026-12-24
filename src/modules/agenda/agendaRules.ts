@@ -102,14 +102,16 @@ export function leftovers(visits: Visit[], today: string): Visit[] {
 
 /**
  * "Ayı hazırla": son gidişi bir önceki ayda olan aylık firmalar, o ayda kaydı
- * yoksa, ayın aynı gününe. Yeniden çalıştırılınca yalnız eksikler çıkar.
+ * yoksa, ayın aynı gününe. Yeniden çalıştırılınca yalnız eksikler çıkar;
+ * elle bekletilen ya da o aydan silinen firma geri yazılmaz.
  */
-export function planMonth(input: { month: string; firms: AgendaFirm[]; visits: Visit[]; offDays: readonly number[] }) {
-  const { month, firms, visits, offDays } = input;
+export function planMonth(input: { month: string; firms: AgendaFirm[]; visits: Visit[]; deleted?: Visit[]; offDays: readonly number[] }) {
+  const { month, firms, visits, deleted = [], offDays } = input;
   const previous = addMonths(month, -1);
-  const busy = new Set(visits.filter((v) => alive(v) && monthOf(v.tarih) === month).map((v) => v.firmId));
+  const kept = [...visits.filter(alive), ...deleted.filter((v) => !v.geriAlindi)];
+  const busy = new Set(kept.filter((v) => monthOf(v.tarih) === month).map((v) => v.firmId));
   return firms
-    .filter((f) => f.aylik && f.sonGidis && monthOf(f.sonGidis) === previous && !busy.has(f.id))
+    .filter((f) => f.aylik && !f.bekliyor && f.sonGidis && monthOf(f.sonGidis) === previous && !busy.has(f.id))
     .map((firm) => ({ firm, tarih: nearestWorkDay(sameDayInMonth(firm.sonGidis!, month), offDays) }));
 }
 
@@ -144,6 +146,7 @@ export function monthAction(input: {
   selected: string;
   firms: AgendaFirm[];
   visits: Visit[];
+  deleted?: Visit[];
   offDays: readonly number[];
 }): MonthAction {
   const { today, selected, ...rest } = input;

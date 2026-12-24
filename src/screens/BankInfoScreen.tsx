@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Alert, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -13,29 +13,27 @@ import {
 import { loadBankInfo, saveBankInfo } from "../modules/bankInfo/bankInfoStore";
 import { Button, Field, colors, spacing, useKeyboardInset } from "../ui";
 import { ScreenHeader, styles } from "./treatment/common";
+import { useEditedCopy } from "./useEditedCopy";
 
 type Props = { onBack: () => void };
+
+/** `hasSaved`: "Sil" yalnızca kayıtlı bir bilgi varken gösterilir. */
+type Form = BankInfo & { hasSaved: boolean };
+const EMPTY_FORM: Form = { ...EMPTY_BANK_INFO, hasSaved: false };
+
+async function readForm(): Promise<Form> {
+  const saved = await loadBankInfo();
+  return { ...saved, iban: formatIban(saved.iban), hasSaved: hasBankInfo(saved) };
+}
 
 /** Her faturanın notuna eklenecek banka bilgilerinin girildiği ekran. */
 export function BankInfoScreen({ onBack }: Props) {
   const insets = useSafeAreaInsets();
   const keyboardInset = useKeyboardInset();
-  const [info, setInfo] = useState<BankInfo>(EMPTY_BANK_INFO);
-  const [loaded, setLoaded] = useState(false);
-  // "Sil" yalnızca kayıtlı bir bilgi varken gösterilir.
-  const [hasSaved, setHasSaved] = useState(false);
+  const { value, setValue: setInfo, ready: loaded, toSave } = useEditedCopy<Form>(EMPTY_FORM, readForm);
+  const { hasSaved, ...info } = value;
   const [saving, setSaving] = useState(false);
   const [ibanError, setIbanError] = useState("");
-
-  useEffect(() => {
-    loadBankInfo()
-      .then((saved) => {
-        setInfo({ ...saved, iban: formatIban(saved.iban) });
-        setHasSaved(hasBankInfo(saved));
-      })
-      .catch((err) => Alert.alert("Hata", String(err?.message ?? err)))
-      .finally(() => setLoaded(true));
-  }, []);
 
   const set = (key: keyof BankInfo) => (value: string) => {
     setInfo((prev) => ({ ...prev, [key]: value }));
@@ -50,7 +48,8 @@ export function BankInfoScreen({ onBack }: Props) {
     }
     setSaving(true);
     try {
-      await saveBankInfo(info);
+      const { hasSaved: _, ...next } = await toSave();
+      await saveBankInfo(next);
       onBack();
     } catch (err: any) {
       Alert.alert("Kaydedilemedi", String(err?.message ?? err));

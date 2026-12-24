@@ -26,10 +26,17 @@ describe("ayı hazırla", () => {
     expect(plan(firm({ sonGidis: "2026-11-12" }))).toEqual([]);
     expect(plan(firm())).toEqual([]);
   });
-  it("o ayda kaydı olan yazılmaz; silinmiş kayıt engellemez", () => {
+  it("elle bekletilen yazılmaz; ayı hazırlayıp geri almak engel sayılmaz", () => {
+    const f = firm({ sonGidis: "2026-12-12" });
+    const again = (deleted: Visit[]) => planMonth({ month: "2027-01", firms: [f], visits: [], deleted, offDays }).length;
+    expect(plan({ ...f, bekliyor: "x" })).toEqual([]);
+    expect(again([visit("2027-01-12", { silindi: "x" })])).toBe(0);
+    expect(again([visit("2027-01-12", { silindi: "x", geriAlindi: true })])).toBe(1);
+    expect(again([visit("2026-12-12", { silindi: "x" })])).toBe(1);
+  });
+  it("o ayda kaydı olan yazılmaz", () => {
     const f = firm({ sonGidis: "2026-12-12" });
     expect(plan(f, [visit("2027-01-20")])).toEqual([]);
-    expect(plan(f, [visit("2027-01-20", { silindi: "x" })])).toEqual(["2027-01-12"]);
   });
 });
 
@@ -116,9 +123,9 @@ it("yarına: bugünden ya da kaydın gününden sonraki iş günü", () => {
 it("dokunulan taslak kesinleşir; bekleyene gönderilen kayıt silinir, güne yazılan firma bekleyenden çıkar", () => {
   const draft = visit("2027-01-12", { taslak: true });
   expect(editVisit(draft, { not: "x" }, "t").visits![0]).toMatchObject({ taslak: false, not: "x", updatedAt: "t" });
-  expect(sendToWaiting(draft, firm(), "t")).toMatchObject({ visits: [{ silindi: "t" }], prefs: [{ id: "vkn:1", bekliyor: "t", aylik: true }] });
+  expect(sendToWaiting(draft, firm(), "t")).toMatchObject({ visits: [{ silindi: "t" }], prefs: [{ id: "vkn:1", bekliyor: "t" }] });
   expect(addVisit(firm({ bekliyor: "t", aylik: false }), { tarih: "2026-12-24" }, { id: "n", now: "u" }).prefs).toEqual([
-    { id: "vkn:1", aylik: false, bekliyor: null, updatedAt: "u" },
+    { id: "vkn:1", bekliyor: null, updatedAt: "u" },
   ]);
 });
 

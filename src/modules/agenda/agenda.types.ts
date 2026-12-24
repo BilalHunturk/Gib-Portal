@@ -15,6 +15,8 @@ export type Visit = {
   updatedAt: string;
   /** Silinme anı. Satır kalır; yoksa kayıt eski yedekten geri gelirdi. */
   silindi?: string;
+  /** Yazılması geri alındı; kullanıcının sildiği kayıt gibi sayılmaz. */
+  geriAlindi?: boolean;
 };
 
 /** Firmanın ajanda ayarı; kaydı olmayan firma aylıktır ve beklemiyordur. */
@@ -34,4 +36,6 @@ export type AgendaFirm = {
 
 export type WaitingItem = { firm: AgendaFirm; reason: "elle" | "aylik" };
 export type MonthAction = { kind: "hazirla" | "onayla"; month: string; count: number } | null;
-export type Changes = { visits?: Visit[]; prefs?: FirmPrefs[] };
+/** Kaydın yalnız değişen alanları; ekrandaki eski kopya başka bir değişikliği ezmesin. */
+export type Patch<T> = Partial<T> & { id: string; updatedAt: string };
+export type Changes = { visits?: Patch<Visit>[]; prefs?: Patch<FirmPrefs>[] };

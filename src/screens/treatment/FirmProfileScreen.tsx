@@ -1,6 +1,7 @@
 import * as Crypto from "expo-crypto";
 import * as ImagePicker from "expo-image-picker";
-import React, { useEffect, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
+import React, { useCallback, useState } from "react";
 import { Alert, Image, Modal, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -19,6 +20,7 @@ import {
 import { EMPTY_PROFILE } from "../../modules/treatment/defaultProfile";
 import type { Biocide, FirmProfile } from "../../modules/treatment/treatment.types";
 import { Button, Field, spacing } from "../../ui";
+import { useEditedCopy } from "../useEditedCopy";
 import { EditableChipList, ScreenHeader, Section, styles } from "./common";
 
 export const DEFAULT_ZARARLILAR = ["Hamamböceği", "Fare / sıçan", "Karınca", "Pire", "Sinek", "Kene"];
@@ -29,6 +31,16 @@ export const DEFAULT_ONERILER = [
 ];
 
 
+type Settings = FirmProfile & { zararlilar: string[]; oneriler: string[] };
+
+async function readSettings(): Promise<Settings> {
+  await initTreatmentTables();
+  const profile = await getFirmProfile();
+  const zararlilar = await getSetting(SETTING_KEYS.hedefZararlilar, DEFAULT_ZARARLILAR);
+  const oneriler = await getSetting(SETTING_KEYS.oneriMetinleri, DEFAULT_ONERILER);
+  return { ...profile, zararlilar, oneriler };
+}
+
 const EMPTY_BIOCIDE: Omit<Biocide, "id"> = {
   ticariAd: "",
   ruhsatTarihi: "",
@@ -38,6 +50,8 @@ const EMPTY_BIOCIDE: Omit<Biocide, "id"> = {
   ambalajMiktari: "",
 };
 
+const EMPTY_SETTINGS: Settings = { ...EMPTY_PROFILE, zararlilar: [], oneriler: [] };
+
 type Props = {
   onBack: () => void;
   /** İlk kurulumda: geri yerine "sonra" ve yedekten getirme seçenekleri. */
@@ -46,23 +60,20 @@ type Props = {
 
 export function FirmProfileScreen({ onBack, setup }: Props) {
   const insets = useSafeAreaInsets();
-  const [profile, setProfile] = useState<FirmProfile>(EMPTY_PROFILE);
+  const { value: profile, setValue: setProfile, toSave } = useEditedCopy<Settings>(EMPTY_SETTINGS, readSettings);
+  const { zararlilar, oneriler } = profile;
   const [biocides, setBiocides] = useState<Biocide[]>([]);
-  const [zararlilar, setZararlilar] = useState<string[]>([]);
-  const [oneriler, setOneriler] = useState<string[]>([]);
   const [signing, setSigning] = useState(false);
   const [editing, setEditing] = useState<Biocide | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      await initTreatmentTables();
-      setProfile(await getFirmProfile());
-      setBiocides(await listBiocides());
-      setZararlilar(await getSetting(SETTING_KEYS.hedefZararlilar, DEFAULT_ZARARLILAR));
-      setOneriler(await getSetting(SETTING_KEYS.oneriMetinleri, DEFAULT_ONERILER));
-    })().catch((err) => Alert.alert("Hata", String(err?.message ?? err)));
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      initTreatmentTables()
+        .then(listBiocides)
+        .then(setBiocides, (err) => Alert.alert("Hata", String(err?.message ?? err)));
+    }, [])
+  );
 
   const set = (key: keyof FirmProfile) => (value: string) => setProfile((p) => ({ ...p, [key]: value }));
 
@@ -101,9 +112,10 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
     }
     setSaving(true);
     try {
-      await saveFirmProfile(profile);
-      await setSetting(SETTING_KEYS.hedefZararlilar, zararlilar);
-      await setSetting(SETTING_KEYS.oneriMetinleri, oneriler);
+      const { zararlilar: pests, oneriler: tips, ...firm } = await toSave();
+      await saveFirmProfile(firm);
+      await setSetting(SETTING_KEYS.hedefZararlilar, pests);
+      await setSetting(SETTING_KEYS.oneriMetinleri, tips);
       onBack();
     } catch (err: any) {
       Alert.alert("Kaydedilemedi", err?.message ?? String(err));
@@ -228,11 +240,11 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
         </Section>
 
         <Section title="Hedef zararlılar">
-          <EditableChipList items={zararlilar} onChange={setZararlilar} placeholder="Yeni zararlı" />
+          <EditableChipList items={zararlilar} onChange={(zararlilar) => setProfile((p) => ({ ...p, zararlilar }))} placeholder="Yeni zararlı" />
         </Section>
 
         <Section title="Hazır öneri ve uyarı metinleri">
-          <EditableChipList items={oneriler} onChange={setOneriler} placeholder="Yeni metin" />
+          <EditableChipList items={oneriler} onChange={(oneriler) => setProfile((p) => ({ ...p, oneriler }))} placeholder="Yeni metin" />
         </Section>
       </ScrollView>
 

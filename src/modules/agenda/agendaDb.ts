@@ -3,7 +3,7 @@ import * as Crypto from "expo-crypto";
 import { getDatabase } from "../../storage/database";
 import { oncePerDatabase } from "../../storage/tables";
 import { inWriteQueue } from "../../storage/writeQueue";
-import { absorbManualFirm, initFirmTables, listFirmAliases, listFirms, manualFirmMatches } from "../firms/firmDb";
+import { absorbManualFirm, currentFirmId, initFirmTables, listFirmAliases, listFirms, manualFirmMatches } from "../firms/firmDb";
 import type { TreatmentForm } from "../treatment/treatment.types";
 import { getSetting, initTreatmentTables, listForms, setSetting } from "../treatment/treatmentDb";
 import type { AgendaFirm, Changes, FirmPrefs, Visit } from "./agenda.types";
@@ -53,21 +53,36 @@ const now = () => new Date().toISOString();
 
 export type Undo = () => Promise<void>;
 
-/** Yazma sırasının içinde çağrılır. */
+/** Değişen alanları kaydın o anki halinin üstüne yazar. Yazma sırasının içinde çağrılır. */
 async function apply({ visits = [], prefs = [] }: Changes): Promise<Undo> {
   const oldVisits: Visit[] = [];
   const oldPrefs: FirmPrefs[] = [];
-  for (const row of visits) oldVisits.push((await readOne<Visit>("agenda_visits", row.id)) ?? { ...row, silindi: row.updatedAt });
-  for (const row of prefs) oldPrefs.push((await readOne<FirmPrefs>("agenda_firms", row.id)) ?? { ...row, aylik: true, bekliyor: null });
-  for (const row of visits) await write("agenda_visits", row);
-  for (const row of prefs) await write("agenda_firms", row);
+  for (const patch of visits) {
+    const old = await readOne<Visit>("agenda_visits", patch.id);
+    if (!old && !patch.tarih) continue;
+    const row = await onCurrentFirm({ ...old, ...patch } as Visit);
+    oldVisits.push(old ?? { ...row, silindi: row.updatedAt, geriAlindi: true });
+    await write("agenda_visits", row);
+  }
+  for (const patch of prefs) {
+    const id = await currentFirmId(patch.id);
+    const old = (await readOne<FirmPrefs>("agenda_firms", id)) ?? { id, aylik: true, bekliyor: null, updatedAt: patch.updatedAt };
+    oldPrefs.push(old);
+    await write("agenda_firms", { ...old, ...patch, id });
+  }
   return () =>
     inWriteQueue(async () => {
       // Geri alınan hal de yeni bir değişikliktir; yedekte eskisi onu ezmesin.
-      for (const row of oldVisits) await write("agenda_visits", { ...row, updatedAt: now() });
-      for (const row of oldPrefs) await write("agenda_firms", { ...row, updatedAt: now() });
+      for (const row of oldVisits) await write("agenda_visits", { ...(await onCurrentFirm(row)), updatedAt: now() });
+      for (const row of oldPrefs) await write("agenda_firms", { ...row, id: await currentFirmId(row.id), updatedAt: now() });
     });
 }
+
+/** Elle eklenen firma bu arada faturalı firmayla birleştiyse kayıt ona bağlanır. */
+const onCurrentFirm = async (visit: Visit): Promise<Visit> => ({
+  ...visit,
+  firmId: visit.firmId && (await currentFirmId(visit.firmId)),
+});
 
 /** Değişiklikleri yazar; dönen işlev önceki hale getirir. */
 export async function commit(changes: Changes): Promise<Undo> {
@@ -78,6 +93,8 @@ export async function commit(changes: Changes): Promise<Undo> {
 export type Agenda = {
   /** Silinmemiş ziyaretler. */
   visits: Visit[];
+  /** Kullanıcının sildikleri; ay hazırlanırken yeniden yazılmaz. */
+  deleted: Visit[];
   firms: AgendaFirm[];
   offDays: number[];
 };
@@ -98,10 +115,11 @@ async function read(): Promise<Agenda & { firmOfForm: (form: TreatmentForm) => s
     getOffDays(),
   ]);
   const visits = all.filter((v) => !v.silindi);
+  const deleted = all.filter((v) => v.silindi);
   const infos = records.map((r) => r.firm);
   const firmOfForm = formFirmFinder(infos, aliases);
   const last = lastVisits({ firms: infos, visits, forms, firmOfForm });
-  return { visits, firms: toAgendaFirms(records, new Map(prefs.map((p) => [p.id, p])), last), offDays, firmOfForm };
+  return { visits, deleted, firms: toAgendaFirms(records, new Map(prefs.map((p) => [p.id, p])), last), offDays, firmOfForm };
 }
 
 export async function loadAgenda(): Promise<Agenda> {
@@ -154,16 +172,18 @@ export async function markFormSigned(form: TreatmentForm): Promise<void> {
 /** Elle eklenen firma aynı adla faturadan gelince ziyaretleri ve ayarı ona geçer. */
 export async function mergeManualFirms(): Promise<void> {
   await initAgendaTables();
-  for (const [from, to] of await manualFirmMatches()) {
-    await inWriteQueue(async () => {
+  if (!(await manualFirmMatches()).length) return;
+  await inWriteQueue(async () => {
+    // Beklerken başkası birleştirmiş olabilir; eşleşmeye sırada yeniden bakılır.
+    for (const [from, to] of await manualFirmMatches()) {
       const at = now();
       const visits = (await readAll<Visit>("agenda_visits")).filter((v) => v.firmId === from);
       const [mine, theirs] = [await readOne<FirmPrefs>("agenda_firms", from), await readOne<FirmPrefs>("agenda_firms", to)];
       await apply({
-        visits: visits.map((v) => ({ ...v, firmId: to, updatedAt: at })),
+        visits: visits.map((v) => ({ id: v.id, firmId: to, updatedAt: at })),
         prefs: mine && !theirs ? [{ ...mine, id: to, updatedAt: at }] : [],
       });
-    });
-    await absorbManualFirm(from, to);
-  }
+      await absorbManualFirm(from, to);
+    }
+  });
 }

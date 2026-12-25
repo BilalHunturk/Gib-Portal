@@ -1,7 +1,6 @@
-# İlaçlama Defteri — Yenilikler, kısa kullanım
+# İlaçlama Defteri — Kısa kullanım
 
-Eski uygulamanın **üstüne kur**. Eskisini silme; silersen telefondaki kayıtlar gider.
-Uygulamanın adı artık **İlaçlama Defteri**.
+Eski uygulamadan ayrı bir uygulamadır; onun üstüne kurulmaz, kayıtlarını da görmez.
 
 ## Ana sayfa
 - **+ İlaçlama formu**, **+ Risk analizi**, **+ Teklif**, **+ Fatura**: yeni işe buradan başla.
@@ -14,7 +13,7 @@ Uygulamanın adı artık **İlaçlama Defteri**.
 - **Ajanda**: hangi gün kime gidileceği (aşağıda).
 - **Firmalar**: firmaya dokun; formları, risk analizleri, teklifleri ve faturaları aynı ekranda. Faturası olmayan firmayı sağ alttaki **+ Firma ekle** ile elle ekle.
 - **Belgeler**: bütün Ek-1 formlar, risk analizleri ve teklifler.
-- **Faturalar**: eski ana sayfa. Fatura kesme ve SMS onayı aynı.
+- **Faturalar**: fatura kes, listele, SMS ile onayla. Kod gelince telefon mesajı okumak için sorar; **İzin ver** de, kod kendiliğinden yazılır.
 
 ## Ajanda
 - Üstten günü seç, sağ alttaki **+ Firma ekle** ile o güne firma ekle.
@@ -31,5 +30,8 @@ Uygulamanın adı artık **İlaçlama Defteri**.
 Uygulama GİB'e girmeden açılır. Giriş yalnız fatura işlerinde ve firmaları faturalardan getirirken istenir.
 "Beni hatırla" açıksa kendiliğinden girer. Telefonunu ekran kilidiyle koru: uygulamayı açan herkes kayıtları görür.
 
+**Yeni tarihle kopyala** eski formu doldurur ama imzayı getirmez; yeni işi müşteri yeniden imzalar. **Düzelt** aynı müşteride imzayı korur.
+
 ## Yeni telefon ya da yeni firma
+Aynı Google hesabına iki telefon bağlanabilir; her biri kendi yedeğini tutar, **Drive'dan geri yükle** hepsini birleştirir.
 İlk açılışta firma bilgileri sorulur. Firma ayarlarındaki **Logo** bölümünden kendi logonu ekle; Ek-1 formunda ve tekliflerde çıkar, imzalanmış formlar değişmez. Drive yedeğin varsa **Yedekten getir**.

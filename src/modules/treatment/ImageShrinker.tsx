@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from "react";
 import { View } from "react-native";
 import { WebView } from "react-native-webview";
 
-/** Uzun kenar, piksel. Logo her imzalı formun kopyasında saklandığı için küçük tutulur. */
+/** Uzun kenar, piksel. Logo ve kaşe her imzalı formun kopyasında saklandığı için küçük tutulur. */
 const MAX_SIDE = 480;
 const TIMEOUT_MS = 15000;
 
@@ -31,7 +31,7 @@ type Props = {
 };
 
 /** Seçilen görseli görünmeyen bir sayfada küçültür (ek paket gerektirmez). */
-export function LogoShrinker({ src, onDone }: Props) {
+export function ImageShrinker({ src, onDone }: Props) {
   const finished = useRef(false);
   const finish = (result: string | null) => {
     if (finished.current) return;

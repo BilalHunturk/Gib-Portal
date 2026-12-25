@@ -22,6 +22,10 @@ export type DriveMeta = {
   lastSuccessAt?: string;
   lastError?: string;
   lastErrorAt?: string;
+  /** Bu telefonun yedek dosyasının adında kullanılır. */
+  deviceId?: string;
+  /** Hesap bağlandı ama Drive'daki yedek henüz tam alınmadı; alınmadan yükleme yapılmaz. */
+  restorePending?: boolean;
 };
 
 let ready: Promise<void> | null = null;

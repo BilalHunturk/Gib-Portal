@@ -39,8 +39,8 @@ export function createSessionStore({ gib, readCredentials, beforeLogout }: Sessi
       };
     },
 
-    /** Kayıtlı bilgilerle girer. `allowed` false derse (uzaktan kilit) alınan oturum hemen kapatılır. */
-    async autoLogin(allowed: () => Promise<boolean>): Promise<void> {
+    /** Kayıtlı bilgilerle girer. */
+    async autoLogin(): Promise<void> {
       set("checking");
       let success = false;
       let error = "";
@@ -52,11 +52,6 @@ export function createSessionStore({ gib, readCredentials, beforeLogout }: Sessi
         }
       } catch (err: any) {
         error = err?.message || "Lütfen tekrar deneyin.";
-      }
-      if (!(await allowed())) {
-        await gib.logout().catch(() => undefined);
-        set("out");
-        return;
       }
       set(success ? "in" : "out", error);
     },

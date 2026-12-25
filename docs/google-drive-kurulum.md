@@ -11,16 +11,17 @@ hesabıyla ilgisi yoktur; müşteri yalnızca telefonda kendi hesabını seçer.
 
 | Alan | Değer |
 |---|---|
-| Paket adı | `com.gibportal` |
+| Paket adı | `com.ilaclamadefteri` |
 | SHA-1 | `5E:8F:16:06:2E:A3:CD:2C:4A:0D:54:78:76:BA:A6:F3:8C:AB:F6:25` |
 | Yetki (scope) | `https://www.googleapis.com/auth/drive.file` |
 
-Hem dev client hem müşteriye verilen APK `android/app/debug.keystore` ile
-imzalanıyor, bu yüzden SHA-1 tektir.
+Bu SHA-1 deneme imzasınındır (`android/app/debug.keystore`). Google Play sürümü
+başka anahtarla imzalanır; onun için **ikinci bir Android istemcisi** daha açılır
+(bkz. [play-yayin.md](play-yayin.md)).
 
 > **Dikkat:** `android/` klasörü git'te değil. `debug.keystore` kaybolur ya da
 > `expo prebuild --clean` ile yeniden üretilirse imza değişir. O zaman iki şey olur:
-> - müşterideki uygulamanın üzerine güncelleme kurulamaz,
+> - telefondaki deneme sürümünün üzerine güncelleme kurulamaz,
 > - Drive bağlantısı bozulur.
 >
 > Bu dosyayı güvenli bir yere yedekleyin.
@@ -32,7 +33,7 @@ imzalanıyor, bu yüzden SHA-1 tektir.
 2. **Drive API'yi açın.** *APIs & Services → Library* bölümünde
    **Google Drive API**'yi bulun ve **Enable**'a basın.
 3. **İzin ekranını kurun.** *Google Auth Platform → Branding*:
-   - Uygulama adını ("GİB Portal") ve destek e-postasını girin.
+   - Uygulama adını ("İlaçlama Defteri") ve destek e-postasını girin.
    - *Audience*: **External** seçin.
 4. **Yetkiyi ekleyin.** *Google Auth Platform → Data access → Add or remove scopes*
    bölümünde `.../auth/drive.file` yetkisini ekleyip kaydedin.
@@ -43,7 +44,7 @@ imzalanıyor, bu yüzden SHA-1 tektir.
      hesapları bağlanabilir ve bağlantı birkaç günde bir düşebilir.
 6. **Android istemcisi oluşturun.** *Google Auth Platform → Clients → Create client*:
    - Application type: **Android**
-   - Package name: `com.gibportal`
+   - Package name: `com.ilaclamadefteri`
    - SHA-1: yukarıdaki değer
    - **Create**'e basın.
 
@@ -66,7 +67,7 @@ paket adı ve SHA-1 üzerinden kurar. Değişikliğin yayılması birkaç dakika
 Ek-1 Formları/
   2026/
     11-Kasım/
-      Ilaclama-2026-0045-Amisos Hotel.pdf
+      Ilaclama-2026-0045-Ornek_Otel.pdf
   _uygulama-verisi (silmeyin)/
     form-<id>.json          ← form verisi + imzalar (geri yükleme için)
     uygulama-verisi.json    ← firma profili, ilaçlar, ayarlar, kayıtlı alıcılar

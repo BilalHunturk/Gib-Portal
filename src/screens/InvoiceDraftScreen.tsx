@@ -37,7 +37,9 @@ import { useInvoiceDraftCreation } from "./invoice-draft/hooks/useInvoiceDraftCr
 import { useOpenDraftEdit } from "./invoice-draft/hooks/useOpenDraftEdit";
 import { DraftEditTarget, formFromDetail } from "./invoice-draft/domain/draftEdit";
 import { useInvoiceDraftForm } from "./invoice-draft/hooks/useInvoiceDraftForm";
+import { draftKey } from "./invoice-draft/domain/draftKey";
 import { styles } from "./invoice-draft/styles";
+import { useConfirmLeave } from "./useConfirmLeave";
 import { useKeyboardInset } from "../ui";
 
 type Props = {
@@ -93,6 +95,16 @@ export function InvoiceDraftScreen({
   );
   const prefillApplied = useRef(false);
 
+  // Hazır gelen bilgilerden sonra kullanıcının yazdığı bir şey varsa çıkarken sorulur.
+  const contentKey = draftKey(form.getFormSnapshot());
+  const [baseline, setBaseline] = useState<string | null>(null);
+  /** Form uygulama tarafından doldurulunca/boşaltılınca artar; o hal başlangıç sayılır. */
+  const [filled, setFilled] = useState(0);
+  useEffect(() => {
+    if (filled) setBaseline(contentKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filled]);
+
   useEffect(() => {
     if (!prefillApplied.current) {
       if (edit) {
@@ -105,6 +117,7 @@ export function InvoiceDraftScreen({
         prefillApplied.current = true;
         form.applySavedBuyer(repeatBuyer, { includeTemplate: true });
       }
+      setFilled((n) => n || 1);
     }
     // Yalnızca ilk açılışta uygulanır.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -140,6 +153,11 @@ export function InvoiceDraftScreen({
     });
     return () => sub.remove();
   }, [loading]);
+
+  useConfirmLeave(
+    !isDraftReady && baseline !== null && contentKey !== baseline,
+    "Çıkarsanız bu ekrana yazdığınız bilgiler silinir."
+  );
 
   const { openingEttn, openEdit } = useOpenDraftEdit(gib, onEditDraft);
 
@@ -181,6 +199,7 @@ export function InvoiceDraftScreen({
     form.resetFormAfterSuccess();
     resetCreatedDraftState();
     resetPdfState();
+    setFilled((n) => n + 1);
   }
 
   return (

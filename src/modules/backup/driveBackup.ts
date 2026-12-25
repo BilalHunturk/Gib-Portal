@@ -7,14 +7,15 @@ import { ensureFormPdf, treatmentPdfName } from "../treatment/formPdf";
 import { getFirmProfile, getForm, listForms, saveForm } from "../treatment/treatmentDb";
 import type { TreatmentForm } from "../treatment/treatment.types";
 import {
-  APP_DATA_FILE,
   DATA_FOLDER,
   ROOT_FOLDER,
   SyncRow,
+  appDataFileName,
   dataFolderPath,
   formBackupState,
   formDataFileName,
   formIdFromDataFileName,
+  isAppDataFile,
   parseAppData,
   parseFormBackup,
   pdfFolderPath,
@@ -125,6 +126,7 @@ export async function connectDrive(): Promise<boolean> {
     previousEmail: account.email,
     connectedAt: new Date().toISOString(),
     lastError: undefined,
+    restorePending: true,
   });
   emit(fromMeta(next));
   return true;
@@ -135,7 +137,7 @@ export async function disconnectDrive(): Promise<void> {
     await disconnectGoogle();
     const meta = await getDriveMeta();
     await updateDriveMeta(null);
-    await updateDriveMeta({ previousEmail: meta.email ?? meta.previousEmail });
+    await updateDriveMeta({ previousEmail: meta.email ?? meta.previousEmail, deviceId: meta.deviceId });
     emit({ connected: false, email: undefined, pendingForms: 0, lastError: undefined, lastSuccessAt: undefined });
   });
 }
@@ -277,13 +279,21 @@ async function restorePlanPdfs(drive: DriveApi, sync: Map<string, SyncRow>, root
   }
 }
 
+async function deviceId(): Promise<string> {
+  const saved = (await getDriveMeta()).deviceId;
+  if (saved) return saved;
+  const id = Crypto.randomUUID().slice(0, 8);
+  await updateDriveMeta({ deviceId: id });
+  return id;
+}
+
 async function uploadAppData(drive: DriveApi, sync: Map<string, SyncRow>) {
   const tables = await dumpAppData();
   const body = JSON.stringify(tables);
   const hash = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, body);
   if (sync.get(syncKey.appData)?.version === hash) return;
   const text = JSON.stringify({ v: 1, savedAt: new Date().toISOString(), tables });
-  const fileId = await putFile(drive, sync, syncKey.appData, dataFolderPath(), APP_DATA_FILE, "application/json", (id) =>
+  const fileId = await putFile(drive, sync, syncKey.appData, dataFolderPath(), appDataFileName(await deviceId()), "application/json", (id) =>
     drive.uploadText(id, text, "application/json")
   );
   await rememberSync(sync, syncKey.appData, fileId, hash);
@@ -309,6 +319,8 @@ export function runBackup(): Promise<number> {
     emit({ running: true, progress: "Kontrol ediliyor…" });
     cleanAt = null;
     try {
+      // Bağlanırken yarıda kalan geri yükleme önce tamamlanır; olmazsa hiçbir şey yüklenmez.
+      if (meta.restorePending) await mergeFromDrive();
       const startedAt = await changeMark();
       const drive = api();
       const [forms, sync] = await Promise.all([listForms(), loadSyncRows()]);
@@ -368,70 +380,82 @@ async function downloadPdf(drive: DriveApi, fileId: string, form: TreatmentForm)
   }
 }
 
+/** Yedeğin tamamı alındıktan sonra yüklemeye izin verilir. */
+async function mergeFromDrive(): Promise<RestoreResult> {
+  emit({ running: true, progress: "Drive'daki yedek aranıyor…" });
+  const result = await readDriveBackup();
+  await updateDriveMeta({ restorePending: false });
+  return result;
+}
+
+async function readDriveBackup(): Promise<RestoreResult> {
+  const drive = api();
+  const sync = await loadSyncRows();
+  const root = await drive.findFolder(ROOT_FOLDER, "root");
+  const dataFolder = root ? await drive.findFolder(DATA_FOLDER, root) : null;
+  if (!root || !dataFolder) {
+    return { found: false, added: 0, updated: 0, documents: 0 };
+  }
+  await rememberSync(sync, syncKey.folder([ROOT_FOLDER]), root, "");
+  await rememberSync(sync, syncKey.folder(dataFolderPath()), dataFolder, "");
+
+  const files = await drive.listChildren(dataFolder);
+
+  let documents = 0;
+  // Telefonda olan kayıt korunduğu için en yeni dosya önce alınır.
+  const appFiles = files
+    .filter((f) => isAppDataFile(f.name))
+    .sort((a, b) => ((a.modifiedTime ?? "") < (b.modifiedTime ?? "") ? 1 : -1));
+  for (const file of appFiles) {
+    const app = parseAppData(await drive.downloadText(file.id));
+    if (app) documents += await restoreAppData(app);
+  }
+  await restorePlanPdfs(drive, sync, root);
+
+  const deleted = new Set(await readDeletedNumbers());
+  const local = new Map((await listForms()).map((f) => [f.id, f]));
+  const formFiles = files.filter((f) => formIdFromDataFileName(f.name));
+  let added = 0;
+  let updated = 0;
+
+  for (let i = 0; i < formFiles.length; i++) {
+    const file = formFiles[i];
+    const formId = formIdFromDataFileName(file.name)!;
+    const mine = local.get(formId);
+    // Bu telefonun yüklediği dosya: telefondaki kayıt zaten kaynağı.
+    if (mine && sync.get(syncKey.data(formId))?.fileId === file.id) continue;
+
+    emit({ progress: `${i + 1}/${formFiles.length} yedek okunuyor…` });
+    const backup = parseFormBackup(await drive.downloadText(file.id));
+    if (!backup || backup.form.id !== formId) continue;
+
+    // Dosya kimlikleri her durumda kaydedilir; sonraki yüklemeler kopya oluşturmaz.
+    const decision = restoreDecision(mine, backup.form, deleted);
+    if (decision !== "skip") {
+      const pdfPath = backup.pdfFileId ? await downloadPdf(drive, backup.pdfFileId, backup.form) : undefined;
+      await saveForm({ ...backup.form, pdfPath });
+      if (decision === "insert") added++;
+      else updated++;
+    }
+    const sameAsPhone = decision !== "skip" || mine?.updatedAt === backup.form.updatedAt;
+    await rememberSync(sync, syncKey.data(formId), file.id, sameAsPhone ? backup.form.updatedAt : "");
+    if (backup.pdfFileId) {
+      await rememberSync(sync, syncKey.pdf(formId), backup.pdfFileId, pdfVersion(backup.form));
+    }
+  }
+
+  return { found: true, added, updated, documents };
+}
+
 /** Drive'daki yedeği telefona birleştirir. Telefondaki daha yeni kayıtlar korunur. */
 export function reconcile(): Promise<RestoreResult> {
   return exclusive(async () => {
     const meta = await getDriveMeta();
     if (!meta.email) throw new Error("Önce Google hesabını bağlayın.");
-    emit({ running: true, progress: "Drive'daki yedek aranıyor…" });
     try {
-      const drive = api();
-      const sync = await loadSyncRows();
-      const root = await drive.findFolder(ROOT_FOLDER, "root");
-      const dataFolder = root ? await drive.findFolder(DATA_FOLDER, root) : null;
-      if (!root || !dataFolder) {
-        emit({ running: false, progress: undefined });
-        return { found: false, added: 0, updated: 0, documents: 0 };
-      }
-      await rememberSync(sync, syncKey.folder([ROOT_FOLDER]), root, "");
-      await rememberSync(sync, syncKey.folder(dataFolderPath()), dataFolder, "");
-
-      const files = await drive.listChildren(dataFolder);
-
-      let documents = 0;
-      const appFile = files.find((f) => f.name === APP_DATA_FILE);
-      if (appFile) {
-        const app = parseAppData(await drive.downloadText(appFile.id));
-        if (app) documents = await restoreAppData(app);
-        // Birleşen veri aynı dosyaya tekrar yüklensin.
-        await rememberSync(sync, syncKey.appData, appFile.id, "");
-      }
-      await restorePlanPdfs(drive, sync, root);
-
-      const deleted = new Set(await readDeletedNumbers());
-      const local = new Map((await listForms()).map((f) => [f.id, f]));
-      const formFiles = files.filter((f) => formIdFromDataFileName(f.name));
-      let added = 0;
-      let updated = 0;
-
-      for (let i = 0; i < formFiles.length; i++) {
-        const file = formFiles[i];
-        const formId = formIdFromDataFileName(file.name)!;
-        const mine = local.get(formId);
-        // Bu telefonun yüklediği dosya: telefondaki kayıt zaten kaynağı.
-        if (mine && sync.get(syncKey.data(formId))?.fileId === file.id) continue;
-
-        emit({ progress: `${i + 1}/${formFiles.length} yedek okunuyor…` });
-        const backup = parseFormBackup(await drive.downloadText(file.id));
-        if (!backup || backup.form.id !== formId) continue;
-
-        // Dosya kimlikleri her durumda kaydedilir; sonraki yüklemeler kopya oluşturmaz.
-        const decision = restoreDecision(mine, backup.form, deleted);
-        if (decision !== "skip") {
-          const pdfPath = backup.pdfFileId ? await downloadPdf(drive, backup.pdfFileId, backup.form) : undefined;
-          await saveForm({ ...backup.form, pdfPath });
-          if (decision === "insert") added++;
-          else updated++;
-        }
-        const sameAsPhone = decision !== "skip" || mine?.updatedAt === backup.form.updatedAt;
-        await rememberSync(sync, syncKey.data(formId), file.id, sameAsPhone ? backup.form.updatedAt : "");
-        if (backup.pdfFileId) {
-          await rememberSync(sync, syncKey.pdf(formId), backup.pdfFileId, pdfVersion(backup.form));
-        }
-      }
-
+      const result = await mergeFromDrive();
       emit({ running: false, progress: undefined, pendingForms: await countPending() });
-      return { found: true, added, updated, documents };
+      return result;
     } catch (err) {
       await recordError(err);
       throw err;

@@ -15,28 +15,38 @@
 <body>
   <div class="card">
     <h1>Gizlilik Politikası — İlaçlama Defteri</h1>
-    <p>Son güncelleme: 23.12.2026</p>
+    <p>Son güncelleme: 25.12.2026</p>
+    <p>
+      İlaçlama Defteri bağımsız bir uygulamadır. Gelir İdaresi Başkanlığı'nın (GİB) resmî uygulaması değildir ve GİB ile
+      bağlantılı değildir. Resmî portal: <a href="https://earsivportal.efatura.gov.tr">earsivportal.efatura.gov.tr</a>
+    </p>
 
     <h2>Hangi veriler işlenir</h2>
     <ul>
       <li><strong>GİB giriş bilgileri:</strong> "Beni hatırla" seçilirse kullanıcı kodu ve parola yalnızca telefonun güvenli depolama alanında saklanır ve yalnızca GİB e-Arşiv Portal'a gönderilir.</li>
-      <li><strong>Fatura ve alıcı bilgileri:</strong> Faturalar GİB e-Arşiv Portal'da oluşturulur. Sık kullanılan alıcılar, yeniden yazmamak için telefonda saklanır.</li>
-      <li><strong>İlaçlama formları (Ek-1):</strong> Müşteri adı, uygulama adresi, kullanılan ürünler, imzalar, firma bilgileri ve firma logosu telefonda saklanır.</li>
+      <li><strong>Fatura ve alıcı bilgileri:</strong> Faturalar GİB e-Arşiv Portal'da oluşturulur. Fatura listesi, indirilen fatura PDF'leri, alıcı bilgileri (ad, VKN/TCKN, adres, telefon, e-posta), son fatura kalemleri ve iptal talepleri telefonda saklanır.</li>
+      <li><strong>Faturalardan firma listesi:</strong> "Faturalardan firmaları getir" düğmesine basarsanız, listeyi oluşturmak için son 5 yılda kestiğiniz faturalar GİB'den okunur. Firma adı, VKN/TCKN, iletişim ve adres bilgisi, fatura numarası, tarihi ve tutarı telefonda saklanır.</li>
+      <li><strong>Banka bilgileri:</strong> Fatura notuna eklenmesi için yazarsanız banka adı, hesap sahibi ve IBAN telefonda saklanır; kestiğiniz faturanın notunda GİB'e gider.</li>
+      <li><strong>İlaçlama formları (Ek-1):</strong> Müşteri adı, uygulama adresi, kullanılan ürünler, imzalar, firma bilgileri, logo ve kaşe telefonda saklanır.</li>
       <li><strong>Ajanda ve elle eklenen firmalar:</strong> Firma adı, telefonu, adresi, ziyaret günleri ve notlar telefonda saklanır.</li>
       <li><strong>Risk analizi, kroki ve teklifler:</strong> Müşteri adı, uygulama yeri, çizim, fiyat ve imzalar telefonda saklanır.</li>
+      <li><strong>Fatura onay SMS'i:</strong> Uygulama SMS'lerinizi okuma izni istemez. Fatura onaylarken gelen kod mesajını okumak için Android her seferinde size sorar; yalnızca izin verdiğiniz o mesajdaki kod kullanılır, saklanmaz.</li>
+      <li><strong>Kamera ve fotoğraflar:</strong> Yalnızca kaşe ya da logo eklemek istediğinizde kullanılır. Uygulama sadece seçtiğiniz veya çektiğiniz görseli alır.</li>
     </ul>
 
     <h2>Google Drive yedeği</h2>
     <p>
-      Kullanıcı Google hesabını bağlarsa, imzalı formların PDF'i ile form, risk analizi, teklif, ajanda, firma ve ayar kayıtları kullanıcının
+      Kullanıcı Google hesabını bağlarsa, imzalı formların PDF'i ile form, risk analizi, teklif, ajanda, firma, kayıtlı alıcı,
+      iptal talebi, banka bilgisi ve ayar kayıtları kullanıcının
       <strong>kendi</strong> Google Drive hesabındaki "Ek-1 Formları" klasörüne yüklenir.
       Uygulama yalnızca <code>drive.file</code> iznini kullanır. Bu izinle Drive'da yalnızca
       uygulamanın kendi oluşturduğu dosyaları görebilir ve değiştirebilir; Drive'daki diğer
       dosyalara erişemez. Google'dan alınan veriler yalnızca bu yedekleme ve geri yükleme
-      için kullanılır.
+      için kullanılır. Hangi hesabın bağlı olduğunu göstermek için hesabın e-posta adresi telefonda saklanır.
+      GİB kullanıcı kodu ve parolası yedeğe girmez.
     </p>
     <p>
-      Bağlantı uygulamadaki "Drive yedeği" ekranından ya da Google hesabının
+      Bağlantı uygulamadaki "Yedekleme" ekranından ya da Google hesabının
       <a href="https://myaccount.google.com/permissions">üçüncü taraf erişimleri</a>
       sayfasından her zaman kesilebilir.
     </p>
@@ -44,18 +54,27 @@
     <h2>Paylaşım</h2>
     <p>
       Veriler uygulama geliştiricisine veya üçüncü kişilere gönderilmez, satılmaz,
-      reklam ya da analiz amacıyla kullanılmaz. Veriler yalnızca GİB e-Arşiv Portal'a
-      (fatura işlemleri için) ve kullanıcının kendi Google Drive hesabına (yedek için) gider.
+      reklam ya da analiz amacıyla kullanılmaz. Uygulama verileri kendiliğinden yalnızca GİB e-Arşiv Portal'a
+      (fatura işlemleri için) ve bağladıysanız kendi Google Drive hesabınıza (yedek için) gönderir.
+    </p>
+    <p>
+      Siz isterseniz: "Haritada aç" düğmesi firmanın adresini Google Haritalar'da açar, "Ara" düğmesi numarayı
+      telefonun arama ekranına yazar, "Paylaş" düğmesi belgeyi seçtiğiniz uygulamaya verir.
     </p>
 
     <h2>Silme</h2>
     <p>
-      Telefondaki veriler uygulama içinden ya da uygulama kaldırılarak silinir. Drive'daki
-      yedek dosyalar kullanıcının kendi Drive hesabından silinebilir.
+      İlaçlama formları, risk analizleri, teklifler, ilaçlar, banka bilgileri ve elle eklenen firmalar uygulama
+      içinden tek tek silinebilir. Faturalardan gelen firmalar ve kayıtlı alıcılar dahil telefondaki bütün veriler,
+      uygulama kaldırılınca ya da telefonun ayarlarından uygulamanın verileri temizlenince silinir.
+    </p>
+    <p>
+      Uygulamadan silmek Drive'daki yedeği silmez; yedek dosyaları kendi Drive hesabınızdan silebilirsiniz.
+      GİB'deki faturalar bundan etkilenmez.
     </p>
 
     <h2>İletişim</h2>
-    <p>Sorularınız için: <a href="https://github.com/BilalHunturk/gib-portal-site/issues">github.com/BilalHunturk/gib-portal-site/issues</a></p>
+    <p>Geliştirici: Hunied<br>E-posta: <a href="mailto:huniedtech@gmail.com">huniedtech@gmail.com</a></p>
   </div>
 </body>
 </html>

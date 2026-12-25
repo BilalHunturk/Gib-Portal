@@ -1,7 +1,7 @@
 import * as Crypto from "expo-crypto";
 import { useFocusEffect } from "@react-navigation/native";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, ScrollView, Text, View } from "react-native";
+import { Alert, AppState, BackHandler, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { CustomerDraft } from "../../modules/treatment/customer";
@@ -123,6 +123,9 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
   const [tarihText, setTarihText] = useState("");
   const [bitisTarihiText, setBitisTarihiText] = useState("");
   const dirty = useRef(false);
+  /** Henüz veritabanına yazılmamış son hal. */
+  const unsaved = useRef<TreatmentForm | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   /** Başlangıç tarihi yeniden yazılırken bitişin eski başlangıçla aynı olup olmadığını bilmek için. */
   const lastValidStart = useRef("");
 
@@ -168,16 +171,53 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formId, copyFromId]);
 
+  /** Bekleyen taslağı yazar. Hata olursa bilgi beklemede kalır, sonraki kayıtta yeniden denenir. */
+  const saveDraft = useCallback(async () => {
+    const draft = unsaved.current;
+    if (!draft) return;
+    unsaved.current = null;
+    try {
+      await saveForm({ ...draft, updatedAt: new Date().toISOString() });
+      setSaveFailed(false);
+    } catch (err) {
+      console.warn("taslak kaydedilemedi", err);
+      unsaved.current ??= draft;
+      setSaveFailed(true);
+    }
+  }, []);
+
   // Her değişiklikte taslağı kaydet (kısa gecikmeyle).
   useEffect(() => {
     if (!form || !dirty.current) return;
-    const t = setTimeout(() => {
-      saveForm({ ...form, updatedAt: new Date().toISOString() }).catch((err) =>
-        console.warn("taslak kaydedilemedi", err)
-      );
-    }, 500);
+    unsaved.current = form;
+    const t = setTimeout(saveDraft, 500);
     return () => clearTimeout(t);
-  }, [form]);
+  }, [form, saveDraft]);
+
+  // Beklemeden çıkılır ya da uygulama arka plana atılırsa son yazılan da kaydedilir.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "active") void saveDraft();
+    });
+    return () => {
+      sub.remove();
+      void saveDraft();
+    };
+  }, [saveDraft]);
+
+  /** Dönülen liste son hali göstersin diye önce kaydedilir. */
+  const leave = () => void saveDraft().finally(onBack);
+  const latestLeave = useRef(leave);
+  latestLeave.current = leave;
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        latestLeave.current();
+        return true;
+      });
+      return () => sub.remove();
+    }, [])
+  );
 
   function update(patch: Partial<TreatmentForm>) {
     dirty.current = true;
@@ -241,6 +281,7 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
 
     try {
       await saveForm({ ...form, updatedAt: new Date().toISOString() });
+      unsaved.current = null; // imzalanan formun üstüne taslak yazılmasın
       onGoSign(form.id);
     } catch (err: any) {
       Alert.alert("Kaydedilemedi", err?.message ?? String(err));
@@ -252,13 +293,15 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
       <ScreenHeader
         title="İlaçlama Formu"
         subtitle={
-          form.replacesId
-            ? "Düzeltme: kaydedince eski form iptal olur"
-            : copyFromId && !formId
-              ? "Önceki formdan dolduruldu"
-              : "Taslak otomatik kaydedilir"
+          saveFailed
+            ? "Taslak kaydedilemedi, telefonun hafızasını kontrol edin"
+            : form.replacesId
+              ? "Düzeltme: kaydedince eski form iptal olur"
+              : copyFromId && !formId
+                ? "Önceki formdan dolduruldu"
+                : "Taslak otomatik kaydedilir"
         }
-        onBack={onBack}
+        onBack={leave}
       />
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -281,7 +324,7 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
             label="Müşteri adı (formda yazacak başlık)"
             value={form.musteriAdi}
             onChangeText={(t) => update(renameCustomer(form, t))}
-            placeholder="Örn. Amisos Hotel"
+            placeholder="Örn. Örnek Otel"
             error={errors.musteri}
           />
           <Field

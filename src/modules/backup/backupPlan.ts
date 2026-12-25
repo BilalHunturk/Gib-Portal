@@ -8,7 +8,15 @@ import type { TreatmentForm } from "../treatment/treatment.types";
 
 export const ROOT_FOLDER = "Ek-1 Formları";
 export const DATA_FOLDER = "_uygulama-verisi (silmeyin)";
-export const APP_DATA_FILE = "uygulama-verisi.json";
+
+/**
+ * Uygulama verisinin dosyası. Her telefon yalnız kendi dosyasına yazar; aynı hesaba
+ * bağlı iki telefon birbirinin kayıtlarını ezmez. Geri yüklemede hepsi birleşir.
+ */
+export const appDataFileName = (deviceId: string) => `uygulama-verisi-${deviceId}.json`;
+
+/** Eski sürümün tek dosyası ("uygulama-verisi.json") da sayılır. */
+export const isAppDataFile = (name: string) => /^uygulama-verisi(-[^/]+)?\.json$/.test(name);
 
 const MONTHS = [
   "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
@@ -47,7 +55,8 @@ export const syncKey = {
   pdf: (formId: string) => `pdf:${formId}`,
   data: (formId: string) => `data:${formId}`,
   planPdf: (pdfId: string) => `plan-pdf:${pdfId}`,
-  appData: "app-data",
+  /** Eski "app-data" anahtarı ortak dosyayı gösterirdi; telefonun kendi dosyası ayrı tutulur. */
+  appData: "app-data-phone",
   folder: (path: string[]) => `folder:${path.join("/")}`,
 };
 

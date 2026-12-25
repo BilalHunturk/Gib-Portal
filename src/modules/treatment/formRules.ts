@@ -178,7 +178,7 @@ const pad2 = (n: number) => String(n).padStart(2, "0");
  * Önceki formun bilgileriyle (müşteri imzası ve yetkili adı dahil) yeni taslak.
  *
  * - "copy": aynı müşteriye yeni iş. Tarih bugün, başlangıç saati şimdi, bitiş boş;
- *   fatura bağı taşınmaz.
+ *   fatura bağı, imza ve imzalayanın adı taşınmaz; yeni işi müşteri yeniden imzalar.
  * - "correction": aynı işin düzeltmesi. Tarih/saatler ve kesilmiş fatura aynen
  *   kalır (ikinci fatura kesilmesin). Eski form, yenisi kaydedilince iptal olur.
  *
@@ -210,7 +210,7 @@ export function draftFromForm(
   }
   const today = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
   // Düzeltme aynı ziyarette kalır; kopya yeni bir iştir.
-  const { visitId: _visitId, ...copy } = draft;
+  const { visitId: _visitId, musteriImzaPng: _imza, yetkiliAdi: _yetkili, ...copy } = draft;
   return {
     ...copy,
     tarih: today,
@@ -218,6 +218,18 @@ export function draftFromForm(
     baslangicSaati: `${pad2(now.getHours())}:${pad2(now.getMinutes())}`,
     bitisSaati: "",
   };
+}
+
+/**
+ * İmza ekranında hazır gelebilecek imza. Yalnız aynı müşterinin aynı işinin
+ * düzeltmesinde geçerlidir; müşteri değiştiyse yeniden imza alınır.
+ */
+export function carriedSignature(
+  draft: Pick<TreatmentForm, "musteriAdi" | "musteriImzaPng" | "yetkiliAdi">,
+  replaced: Pick<TreatmentForm, "musteriAdi"> | null
+): { imza: string; yetkiliAdi: string } {
+  const same = Boolean(replaced) && replaced!.musteriAdi.trim() === draft.musteriAdi.trim();
+  return same ? { imza: draft.musteriImzaPng ?? "", yetkiliAdi: draft.yetkiliAdi ?? "" } : { imza: "", yetkiliAdi: "" };
 }
 
 /**

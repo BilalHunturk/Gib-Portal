@@ -1,8 +1,9 @@
 import { useNavigation, useRoute } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import React, { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Alert, Linking, Pressable, StyleSheet, View } from "react-native";
 
+import { PRIVACY_URL } from "../config/links";
 import { useGib } from "../session/GibSession";
 import { SideMenu, colors, radius, touchTarget } from "../ui";
 import type { RootStackParamList } from "./AppNavigator";
@@ -14,6 +15,9 @@ const PAGES = [
   { name: "BankInfo", label: "Banka bilgileri" },
   { name: "DriveBackup", label: "Yedekleme" },
 ] as const;
+
+const openPrivacy = () =>
+  Linking.openURL(PRIVACY_URL).catch(() => Alert.alert("Sayfa açılamadı", "İnternet bağlantınızı kontrol edin."));
 
 /** Her sayfanın sağ üstündeki ☰ ve açtığı menü. Ayar ekranı üste açılır, alttaki sayfada yazılanlar durur. */
 export function MenuButton({ disabled }: { disabled?: boolean }) {
@@ -43,7 +47,10 @@ export function MenuButton({ disabled }: { disabled?: boolean }) {
       <SideMenu
         visible={open}
         onClose={() => setOpen(false)}
-        groups={[PAGES.map(({ name, label }) => ({ label, current: route.name === name, onPress: () => navigation.navigate(name) }))]}
+        groups={[
+          PAGES.map(({ name, label }) => ({ label, current: route.name === name, onPress: () => navigation.navigate(name) })),
+          [{ label: "Gizlilik politikası", onPress: openPrivacy }],
+        ]}
         footer={
           signedIn
             ? { label: "GİB oturumunu kapat", onPress: logout }

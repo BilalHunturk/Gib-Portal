@@ -54,7 +54,10 @@ export function buildInvoiceFileName(document: GibDocument) {
 
   const belgeTuru = getDocumentTypeName(document.belgeTuru);
 
-  const parts = [date, belgeTuru, alici].filter(Boolean);
+  // Aynı gün aynı alıcıya kesilen iki faturanın dosyası birbirini ezmesin.
+  const no = safeFileName(document.belgeNo || document.ettn);
+
+  const parts = [date, belgeTuru, no, alici].filter(Boolean);
 
   return safeFileName(parts.join("_")) || "Fatura";
 }

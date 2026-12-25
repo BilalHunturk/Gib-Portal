@@ -1,6 +1,7 @@
 import {
   assertEditable,
   isReadOnly,
+  carriedSignature,
   draftFromForm,
   markReplaced,
   withStartDate,
@@ -210,11 +211,23 @@ describe("draftFromForm", () => {
     const later = new Date(2026, 11, 21, 9, 5);
     const d = draftFromForm(old, "f3", later, "copy");
     expect(d).toMatchObject({ id: "f3", status: "draft", tarih: "2026-12-21", baslangicSaati: "09:05", bitisSaati: "" });
-    expect(d.musteriImzaPng).toBe(old.musteriImzaPng);
+    expect(d.musteriImzaPng).toBeUndefined();
+    expect(d.yetkiliAdi).toBeUndefined();
     expect(d.biocides).toEqual(old.biocides);
     expect(d.replacesId).toBeUndefined();
     expect(d.invoiceEttn).toBeUndefined();
     expect(d.invoiceBelgeNo).toBeUndefined();
+  });
+});
+
+describe("carriedSignature", () => {
+  const draft = { musteriAdi: "Örnek Otel ", musteriImzaPng: "SIG", yetkiliAdi: "Ali" };
+  const none = { imza: "", yetkiliAdi: "" };
+
+  it("keeps the signature only when correcting the same customer's form", () => {
+    expect(carriedSignature(draft, { musteriAdi: "Örnek Otel" })).toEqual({ imza: "SIG", yetkiliAdi: "Ali" });
+    expect(carriedSignature(draft, { musteriAdi: "Başka Otel" })).toEqual(none);
+    expect(carriedSignature(draft, null)).toEqual(none);
   });
 });
 

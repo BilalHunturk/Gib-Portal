@@ -8,7 +8,7 @@ import { SignaturePad } from "../../modules/treatment/SignaturePad";
 import { signForm } from "../../modules/treatment/signForm";
 import { markFormSigned } from "../../modules/agenda/agendaDb";
 import { requestBackup } from "../../modules/backup/driveBackup";
-import { isReadOnly } from "../../modules/treatment/formRules";
+import { carriedSignature, isReadOnly } from "../../modules/treatment/formRules";
 import {
   allFormNumbers,
   getFirmProfile,
@@ -43,10 +43,10 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
       await initTreatmentTables();
       const f = await getForm(formId);
       setForm(f);
-      // Önceki formdan kopyalanan/düzeltilen taslakta imza hazır gelir.
       if (f && f.status === "draft") {
-        setYetkiliAdi(f.yetkiliAdi ?? "");
-        setImza(f.musteriImzaPng ?? "");
+        const carried = carriedSignature(f, f.replacesId ? await getForm(f.replacesId) : null);
+        setYetkiliAdi(carried.yetkiliAdi);
+        setImza(carried.imza);
       }
     })().catch((err) => setError(String(err?.message ?? err)));
   }, [formId]);

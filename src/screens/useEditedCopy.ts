@@ -2,7 +2,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useRef, useState } from "react";
 import { Alert } from "react-native";
 
-import { mergeEdits } from "../utils/mergeEdits";
+import { isChanged, mergeEdits } from "../utils/mergeEdits";
 
 /**
  * Ayar ekranında düzenlenen kopya. Ekrana her dönüşte ve kaydederken kayıtlı
@@ -38,5 +38,8 @@ export function useEditedCopy<T extends object>(initial: T, read: () => Promise<
   /** Kaydedilecek son hal. */
   const toSave = async () => mergeEdits(opened.current, value, await read());
 
-  return { value, setValue, ready, toSave };
+  /** Kaydedilmemiş değişiklik var mı? */
+  const changed = ready && isChanged(opened.current, value);
+
+  return { value, setValue, ready, toSave, changed };
 }

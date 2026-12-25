@@ -1,10 +1,7 @@
 package expo.modules.smsconsent
 
-import android.Manifest
 import android.app.Activity
 import android.content.BroadcastReceiver
-import android.content.pm.PackageManager
-import android.provider.Telephony
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -18,11 +15,7 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
- * GİB onay SMS'ini yakalar. İki yol vardır:
- *
- * 1. SMS izni verilmişse (RECEIVE_SMS/READ_SMS) gelen SMS doğrudan okunur;
- *    kullanıcıya hiçbir şey sorulmaz (startReceiver, readRecent).
- * 2. İzin yoksa Google SMS User Consent API kullanılır (start):
+ * GİB onay SMS'ini Google SMS User Consent API ile yakalar.
  *
  * start() çağrılınca 5 dakika boyunca gelen ilk "kod içeren" SMS beklenir.
  * SMS gelince Android kullanıcıya "Bu mesajı okusun mu?" diye sorar; izin
@@ -31,7 +24,6 @@ import expo.modules.kotlin.modules.ModuleDefinition
  */
 class SmsConsentModule : Module() {
   private var receiver: BroadcastReceiver? = null
-  private var smsReceiver: BroadcastReceiver? = null
 
   override fun definition() = ModuleDefinition {
     Name("SmsConsent")
@@ -67,54 +59,6 @@ class SmsConsentModule : Module() {
 
     Function("stop") {
       stopListening()
-      stopSmsReceiver()
-    }
-
-    // SMS izni varsa gelen her SMS "onSms" ile JS'e iletilir; GİB mesajı
-    // olup olmadığına JS karar verir. İzin yoksa false döner.
-    Function("startReceiver") {
-      val context = appContext.reactContext ?: return@Function false
-      if (!granted(Manifest.permission.RECEIVE_SMS)) return@Function false
-      stopSmsReceiver()
-      val r = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, intent: Intent) {
-          if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
-          val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
-          val body = parts.joinToString("") { it.messageBody ?: "" }
-          if (body.isNotEmpty()) sendEvent("onSms", mapOf("message" to body))
-        }
-      }
-      // Yalnızca BROADCAST_SMS iznine sahip sistem gönderebilir.
-      ContextCompat.registerReceiver(
-        context,
-        r,
-        IntentFilter(Telephony.Sms.Intents.SMS_RECEIVED_ACTION),
-        Manifest.permission.BROADCAST_SMS,
-        null,
-        ContextCompat.RECEIVER_EXPORTED
-      )
-      smsReceiver = r
-      true
-    }
-
-    // Gelen kutusundaki, verilen andan sonraki SMS'ler (yeniden eskiye).
-    // Kullanıcı uygulamadan çıkıp dönerse gelmiş kodu bulmak için.
-    AsyncFunction("readRecent") { sinceMs: Double ->
-      val context = appContext.reactContext ?: return@AsyncFunction emptyList<String>()
-      if (!granted(Manifest.permission.READ_SMS)) return@AsyncFunction emptyList<String>()
-      val bodies = mutableListOf<String>()
-      context.contentResolver.query(
-        Telephony.Sms.Inbox.CONTENT_URI,
-        arrayOf(Telephony.Sms.BODY),
-        "${Telephony.Sms.DATE} >= ?",
-        arrayOf(sinceMs.toLong().toString()),
-        "${Telephony.Sms.DATE} DESC"
-      )?.use { cursor ->
-        while (cursor.moveToNext() && bodies.size < 20) {
-          cursor.getString(0)?.let { bodies.add(it) }
-        }
-      }
-      bodies
     }
 
     OnActivityResult { _, payload ->
@@ -129,7 +73,6 @@ class SmsConsentModule : Module() {
 
     OnDestroy {
       stopListening()
-      stopSmsReceiver()
     }
   }
 
@@ -170,21 +113,6 @@ class SmsConsentModule : Module() {
           sendEvent("onStatus", mapOf("status" to "timeout"))
         }
       }
-    }
-  }
-
-  private fun granted(permission: String): Boolean {
-    val context = appContext.reactContext ?: return false
-    return ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
-  }
-
-  private fun stopSmsReceiver() {
-    val r = smsReceiver ?: return
-    smsReceiver = null
-    try {
-      appContext.reactContext?.unregisterReceiver(r)
-    } catch (_: IllegalArgumentException) {
-      // Zaten kaldırılmış.
     }
   }
 

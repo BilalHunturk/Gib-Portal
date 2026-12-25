@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Image,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -12,6 +13,7 @@ import {
   View,
 } from "react-native";
 
+import { GIB_PORTAL_URL } from "../config/links";
 import { GibService } from "../services/gib";
 import { readCredentials, writeCredentials } from "../session/credentials";
 import { Button, EnvBadge, Field, colors, radius, spacing, typography, useKeyboardInset } from "../ui";
@@ -89,7 +91,7 @@ export function LoginScreen({ gib, onLoggedIn, autoLoginError, onCancel }: Props
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.brand}>
-          <Image source={require("../../assets/icon.png")} style={styles.logo} />
+          <Image source={require("../../assets/login-logo.png")} style={styles.logo} />
           <Text style={styles.title}>GİB girişi</Text>
           <Text style={styles.subtitle}>
             Fatura kesmek ve faturaları görmek için e-Arşiv portal bilgilerinizi yazın. Formlar, risk analizleri ve teklifler girişsiz çalışır.
@@ -165,6 +167,13 @@ export function LoginScreen({ gib, onLoggedIn, autoLoginError, onCancel }: Props
 
         <Text style={styles.footer}>
           Bilgileriniz yalnızca GİB e-Arşiv portalına gönderilir.
+        </Text>
+        <Text style={styles.notice}>
+          İlaçlama Defteri, Gelir İdaresi Başkanlığı'nın (GİB) resmî uygulaması değildir ve GİB ile bağlantılı değildir.
+          Resmî portal:{" "}
+          <Text style={styles.link} accessibilityRole="link" onPress={() => void Linking.openURL(GIB_PORTAL_URL).catch(() => undefined)}>
+            earsivportal.efatura.gov.tr
+          </Text>
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -246,5 +255,15 @@ const styles = StyleSheet.create({
   footer: {
     ...typography.hint,
     textAlign: "center",
+  },
+  notice: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: colors.textMuted,
+    textAlign: "center",
+  },
+  link: {
+    color: colors.primary,
+    fontWeight: "700",
   },
 });

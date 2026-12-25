@@ -6,6 +6,7 @@ jest.mock("../../../storage/database", () => ({ initDatabase: async () => undefi
 jest.mock("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "sha" },
   digestStringAsync: async (_alg: string, text: string) => `${text.length}`,
+  randomUUID: () => "telefon-1",
 }));
 jest.mock("expo-file-system/legacy", () => ({
   cacheDirectory: "c/", writeAsStringAsync: async () => undefined, deleteAsync: async () => undefined,

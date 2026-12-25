@@ -5,6 +5,8 @@ import {
   statusCodes,
 } from "@react-native-google-signin/google-signin";
 
+import { networkErrorMessage } from "./driveApi";
+
 /**
  * Google hesabı bağlantısı. Yalnızca drive.file yetkisi istenir: uygulama
  * Drive'da sadece kendi oluşturduğu dosyaları görür.
@@ -92,7 +94,9 @@ export function describeGoogleError(err: unknown): string {
         if (String(err.code) === "10" || /DEVELOPER_ERROR/i.test(err.message)) {
           return "Google bağlantısı yapılandırılmamış (OAuth istemcisi / SHA-1 eşleşmiyor).";
         }
-        return err.message || `Google hatası (${err.code})`;
+        // 7: Google giriş kütüphanesinin "ağ yok" kodu.
+        if (String(err.code) === "7") return networkErrorMessage("NETWORK_ERROR")!;
+        return networkErrorMessage(err) ?? (err.message || `Google hatası (${err.code})`);
     }
   }
   return err instanceof Error ? err.message : String(err);

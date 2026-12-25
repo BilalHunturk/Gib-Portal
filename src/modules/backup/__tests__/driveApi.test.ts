@@ -48,6 +48,24 @@ describe("driveApi", () => {
     expect(err.message).toBe("Google Drive depolama alanı dolu.");
   });
 
+  it("internet yokken teknik metin yerine anlaşılır bir mesaj verir", async () => {
+    const tokens = { get: jest.fn().mockResolvedValue("t"), invalidate: jest.fn() };
+    fetchMock.mockRejectedValue(
+      new Error('fetch failed: java.net.UnknownHostException: Unable to resolve host "www.googleapis.com"')
+    );
+
+    const err = await createDriveApi(tokens).findFolder("x", "root").catch((e) => e);
+
+    expect(err).toBeInstanceOf(DriveError);
+    expect(err.message).toBe("İnternete bağlanılamadı. Bağlantınızı kontrol edip yeniden deneyin.");
+  });
+
+  it("bağlantıyla ilgisi olmayan hatayı değiştirmez", async () => {
+    const tokens = { get: jest.fn().mockRejectedValue(new Error("Google hesabı bağlı değil.")), invalidate: jest.fn() };
+
+    await expect(createDriveApi(tokens).findFolder("x", "root")).rejects.toThrow("Google hesabı bağlı değil.");
+  });
+
   it("follows nextPageToken when listing a folder", async () => {
     const tokens = { get: jest.fn().mockResolvedValue("t"), invalidate: jest.fn() };
     fetchMock

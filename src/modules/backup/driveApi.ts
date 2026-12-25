@@ -30,6 +30,15 @@ export type DriveApi = {
   downloadToFile: (fileId: string, localUri: string) => Promise<void>;
 };
 
+const NETWORK_ERROR =
+  /UnknownHost|resolve host|Network request failed|NETWORK_?ERROR|SocketException|SocketTimeout|ConnectException|SSL\w*Exception|timed? ?out|connection (abort|reset|closed)|Failed to connect/i;
+
+/** Bağlantı kopukluğunun teknik metni kullanıcıya gösterilmez; başka hatalarda null. */
+export function networkErrorMessage(err: unknown): string | null {
+  const text = err instanceof Error ? err.message : String(err);
+  return NETWORK_ERROR.test(text) ? "İnternete bağlanılamadı. Bağlantınızı kontrol edip yeniden deneyin." : null;
+}
+
 /** Drive sorgusu içindeki tek tırnaklı metin. */
 export function quoteDriveString(value: string): string {
   return `'${value.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
@@ -48,8 +57,21 @@ function statusMessage(status: number, body: string): string {
 }
 
 export function createDriveApi(tokens: TokenProvider): DriveApi {
-  /** 401'de anahtarı yenileyip bir kez daha dener. */
   async function call<T extends { status: number }>(
+    send: (auth: Record<string, string>) => Promise<T>,
+    bodyOf: (res: T) => Promise<string> | string
+  ): Promise<T> {
+    try {
+      return await callWithToken(send, bodyOf);
+    } catch (err) {
+      const offline = err instanceof DriveError ? null : networkErrorMessage(err);
+      if (offline) throw new DriveError(offline, 0);
+      throw err;
+    }
+  }
+
+  /** 401'de anahtarı yenileyip bir kez daha dener. */
+  async function callWithToken<T extends { status: number }>(
     send: (auth: Record<string, string>) => Promise<T>,
     bodyOf: (res: T) => Promise<string> | string
   ): Promise<T> {

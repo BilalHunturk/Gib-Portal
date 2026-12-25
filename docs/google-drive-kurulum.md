@@ -28,8 +28,9 @@ başka anahtarla imzalanır; onun için **ikinci bir Android istemcisi** daha a�
 
 ## Adımlar
 
-1. **Proje oluşturun.** https://console.cloud.google.com adresinde yeni bir proje
-   açın (örn. "GIB Fatura Mobil").
+1. **Proje oluşturun.** https://console.cloud.google.com adresinde **yeni** bir
+   proje açın (örn. "Ilaclama Defteri"). Eski uygulamanın projesini kullanmayın:
+   izin ekranındaki ad ve e-posta projeye aittir, iki uygulamada ortak olur.
 2. **Drive API'yi açın.** *APIs & Services → Library* bölümünde
    **Google Drive API**'yi bulun ve **Enable**'a basın.
 3. **İzin ekranını kurun.** *Google Auth Platform → Branding*:
@@ -70,7 +71,7 @@ Ek-1 Formları/
       Ilaclama-2026-0045-Ornek_Otel.pdf
   _uygulama-verisi (silmeyin)/
     form-<id>.json          ← form verisi + imzalar (geri yükleme için)
-    uygulama-verisi.json    ← firma profili, ilaçlar, ayarlar, kayıtlı alıcılar
+    uygulama-verisi-<telefon>.json  ← firma profili, ilaçlar, ayarlar, kayıtlı alıcılar
 ```
 
 - Taslaklar yüklenmez. İmzalanan her form, uygulama açıkken kendiliğinden yüklenir.

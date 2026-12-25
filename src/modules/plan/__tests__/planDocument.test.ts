@@ -153,3 +153,10 @@ describe("PDF", () => {
     expect(mockNumbers).toEqual(["RA-2026-0001"]);
   });
 });
+
+it("firmanın logosu her sayfanın başında görünür, yoksa yalnız adı", async () => {
+  const plan = await prepareBelge(score(samplePlan(), 2), day("2026-12-20"));
+  const html = buildPlanHtml(plan, plan.belge!, { ...SAMPLE_FIRM, logoPng: "data:image/png;base64,LOGO" }, "tam");
+  expect(html.match(/<img class="logo" src="data:image\/png;base64,LOGO"/g)).toHaveLength(2);
+  expect(buildPlanHtml(plan, plan.belge!, SAMPLE_FIRM, "tam")).not.toContain("<img");
+});

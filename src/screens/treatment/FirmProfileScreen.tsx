@@ -208,7 +208,7 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
             <Image source={{ uri: profile.logoPng }} style={styles.imagePreview} />
           ) : (
             <Text style={styles.muted}>
-              Ek-1 formunun ve tekliflerin üstünde görünür. Eklemezseniz yalnız firma adınız yazar.
+              Ek-1 formunun, risk analizinin ve tekliflerin üstünde görünür. Eklemezseniz yalnız firma adınız yazar.
             </Text>
           )}
           <View style={styles.row}>

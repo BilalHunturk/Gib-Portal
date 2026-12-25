@@ -1,4 +1,4 @@
-import { escapeHtml, formatTrDate } from "../treatment/formHtml";
+import { escapeHtml, formatTrDate, img } from "../treatment/formHtml";
 import type { FirmProfile } from "../treatment/treatment.types";
 import { EQUIPMENT, EquipmentType, PlacementPlan, PlanBelge, PlanDrawing, PlanPdfKind, equipmentCode, equipmentInfo } from "./plan.types";
 import { nextReviewDate, validYetkili } from "./planDocument";
@@ -82,7 +82,7 @@ const signature = (src: string | undefined) =>
 type Context = { plan: PlacementPlan; belge: PlanBelge; firm: FirmProfile; hazirlayan: string; hazirlayanImza: string };
 
 function header(firm: FirmProfile, title: string, english: string): string {
-  return `<table class="head"><tr><td class="firm">${e(firm.firmaAdi)}</td>
+  return `<table class="head"><tr><td class="firm">${img(firm.logoPng, "logo")}${e(firm.firmaAdi)}</td>
     <td class="title">${title}<i>${english}</i></td>
     <td class="side">${[firm.telefon, firm.web].filter(Boolean).map(e).join("<br/>")}</td></tr></table>`;
 }
@@ -207,6 +207,7 @@ h2 { font-size: 10.4pt; margin: 7pt 0 2.5pt; break-after: avoid; }
 .nw { white-space: nowrap; }
 .head td { border-width: 1.6pt; text-align: center; }
 .firm { width: 25%; font-weight: 700; font-size: 11pt; }
+.logo { display: block; height: 30pt; max-width: 130pt; object-fit: contain; margin: 0 auto 2pt; }
 .title { font-weight: 700; font-size: 14pt; line-height: 1.15; }
 .title i { font-size: 9pt; font-weight: 400; }
 .side { width: 25%; font-size: 9pt; }

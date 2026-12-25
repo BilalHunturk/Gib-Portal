@@ -8,15 +8,18 @@ import { trLower } from "../../utils/trText";
 
 /** Teklifin kuralları; hepsi saf işlevdir. */
 
-/** Başlangıç metni taslaktır; firma kendi cümleleriyle değiştirir. */
+/**
+ * Başlangıç metni taslaktır; firma kendi cümleleriyle değiştirir. Firmayı resmî bir
+ * kurumla ilişkilendiren ya da onun adına güvence veren ifade konmaz.
+ */
 export const DEFAULT_OFFER_TEXT: OfferText = {
   giris:
     "İşletmenizin haşere ve kemirgenlere karşı korunması için hazırladığımız teklifimizi bilgilerinize sunarız. " +
-    "Uygulamalarımız, Sağlık Bakanlığı'ndan ruhsatlı biyosidal ürünlerle ve işletmenizin çalışma düzenine göre planlanarak yapılır.",
+    "Uygulamalarımız, işletmenizin çalışma düzenine göre planlanarak yapılır.",
   dahil: [
     "Yerinde keşif ve risk değerlendirmesi",
     "Kullanılan ilaçlar, sarf malzemeleri ve işçilik",
-    "Her uygulamada Ek-1 işlem formu",
+    "Her uygulamada imzalı işlem formu",
     "Uygulama sonrası bilgilendirme ve öneriler",
   ].join("\n"),
   sartlar: [

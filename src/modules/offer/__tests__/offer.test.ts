@@ -53,7 +53,7 @@ it("PDF teklifin bilgilerini basar, kullanıcı metnini kaçışlar", () => {
   for (const t of ["&lt;b&gt;A&amp;B", "TK-2026-0001", "48.000,00 TL", "Kilitli Kemirgen Monitörü", "21.01.2027 tarihine kadar", "Ayda 1 ziyaret"]) {
     expect(html).toContain(t);
   }
-  expect(html).not.toContain("EK-1");
+  expect(html).not.toMatch(/ek-1|bakanlı|ruhsat|patent|onaylı/i);
   const tek = buildOfferHtml({ ...full, tur: "tek", ekipman: {}, ekipmanUcreti: "" }, SAMPLE_FIRM);
   expect(tek).toContain("Bir defalık");
   expect(tek).not.toContain("Hizmet süresi");

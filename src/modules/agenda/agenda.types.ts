@@ -1,3 +1,5 @@
+import type { Siklik } from "../plan/plan.types";
+
 /** Ajandaya yazılan ziyaret. Günler YYYY-AA-GG. */
 export type Visit = {
   id: string;
@@ -20,7 +22,15 @@ export type Visit = {
 };
 
 /** Firmanın ajanda ayarı; kaydı olmayan firma aylıktır ve beklemiyordur. */
-export type FirmPrefs = { id: string; aylik: boolean; bekliyor: string | null; updatedAt: string };
+export type FirmPrefs = {
+  id: string;
+  /** null: düzenli gidilmez. */
+  siklik?: Siklik | null;
+  /** Sıklık seçilebilmeden önceki kayıtlarda: her ay gidilir mi? */
+  aylik?: boolean;
+  bekliyor: string | null;
+  updatedAt: string;
+};
 
 /** Ajanda kurallarının gördüğü firma. */
 export type AgendaFirm = {
@@ -28,13 +38,14 @@ export type AgendaFirm = {
   ad: string;
   telefon: string;
   adres: string;
-  aylik: boolean;
+  /** null: düzenli gidilmez. */
+  siklik: Siklik | null;
   /** Elle beklemeye alındığı an. */
   bekliyor: string | null;
   sonGidis: string | null;
 };
 
-export type WaitingItem = { firm: AgendaFirm; reason: "elle" | "aylik" };
+export type WaitingItem = { firm: AgendaFirm; reason: "elle" | "siklik" };
 export type MonthAction = { kind: "hazirla" | "onayla"; month: string; count: number } | null;
 /** Kaydın yalnız değişen alanları; ekrandaki eski kopya başka bir değişikliği ezmesin. */
 export type Patch<T> = Partial<T> & { id: string; updatedAt: string };

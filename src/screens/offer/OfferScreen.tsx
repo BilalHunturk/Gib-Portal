@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
   equipment: { flex: 1, color: colors.text, fontWeight: "600" },
   count: { minWidth: 28, textAlign: "center", fontSize: 16, fontWeight: "800", color: colors.text },
   step: {
-    width: 40, height: 40, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft,
+    width: 44, height: 44, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.primarySoft,
   },
   stepText: { fontSize: 22, lineHeight: 26, fontWeight: "700", color: colors.primary },
   bar: {

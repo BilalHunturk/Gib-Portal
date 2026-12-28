@@ -1,5 +1,5 @@
 import type { InvoicePrefill } from "../../../modules/treatment/invoicePrefill";
-import type { SavedBuyer, SavedInvoiceTemplate } from "../../../modules/buyers/buyer.types";
+import type { SavedBuyer, SavedInvoiceLine, SavedInvoiceTemplate } from "../../../modules/buyers/buyer.types";
 import { useState } from "react";
 import { Alert } from "react-native";
 
@@ -18,6 +18,19 @@ import {
   DraftFieldErrors,
   collectInvoiceDraftErrors,
 } from "../domain/invoiceDraftValidation";
+
+/** Önceki faturanın kalemi, yeni faturanın satırı olarak. */
+const lineFromSaved = (line: SavedInvoiceLine): DraftLineForm => ({
+  ...createLine(),
+  malHizmet: line.malHizmet || "",
+  miktar: line.miktar || "1",
+  birim: line.birim || "C62",
+  birimFiyat: line.birimFiyat || "",
+  kdvOrani: line.kdvOrani || "20",
+  vergiCesidi: line.vergiCesidi || "",
+  iskontoArttm: line.iskontoArttm === "Artırım" ? "Artırım" : "İskonto",
+  iskontoOrani: line.iskontoOrani || "0",
+});
 
 export function useInvoiceDraftForm() {
   const [buyerType, setBuyerType] = useState<BuyerType>("corporate"); // Firma ağırlıklı olarak kurumsal müşterilerle çalışıyor.
@@ -189,7 +202,9 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
     if (b) {
       applyBuyerFields(b);
     }
-    setLines([{ ...createLine(), ...prefill.line }]);
+    setLines([lineFromSaved(prefill.line)]);
+    setFaturaTipi(prefill.faturaTipi);
+    setShowAdvancedFields(prefill.faturaTipi !== "SATIS");
     setNote(prefill.note);
   }
 
@@ -211,20 +226,7 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
 
   function applySavedInvoiceTemplate(template: SavedInvoiceTemplate) {
     if (Array.isArray(template.lines) && template.lines.length > 0) {
-      setLines(
-        template.lines.map((line) => ({
-          ...createLine(),
-          malHizmet: line.malHizmet || "",
-          miktar: line.miktar || "1",
-          birim: line.birim || "C62",
-          birimFiyat: line.birimFiyat || "",
-          kdvOrani: line.kdvOrani || "20",
-          vergiCesidi: line.vergiCesidi || "",
-          iskontoArttm: line.iskontoArttm === "Artırım" ? "Artırım" : "İskonto",
-          iskontoOrani: line.iskontoOrani || "0",
-          iskontoNedeni: line.iskontoNedeni || "",
-        }))
-      );
+      setLines(template.lines.map(lineFromSaved));
     }
     if (template.note !== undefined) {
       setNote(template.note);

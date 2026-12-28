@@ -4,8 +4,10 @@ import {
   carriedSignature,
   draftFromForm,
   markReplaced,
+  missingFields,
   withStartDate,
   lockForm,
+  validateForDraft,
   validateForSigning,
 } from "../formRules";
 import type { FirmProfile, TreatmentForm } from "../treatment.types";
@@ -128,6 +130,14 @@ describe("validateForSigning", () => {
     expect(validateForSigning(validForm(), null)).toHaveProperty("firmProfile");
     expect(validateForSigning(validForm(), profile({ izinSayisi: "" }))).toHaveProperty("firmProfile");
     expect(validateForSigning(validForm(), profile({ faks: "", web: "" }))).toEqual({});
+  });
+});
+
+describe("missingFields", () => {
+  it("eksikleri formdaki sırasıyla verir; firma ayarı eksikliği sayılmaz", () => {
+    const form = validForm({ alanM2: "", biocides: [], uygulayicilar: "" });
+    expect(missingFields(validateForDraft(form, null))).toEqual(["biocides", "alanM2", "uygulayicilar"]);
+    expect(missingFields(validateForDraft(validForm(), profile()))).toEqual([]);
   });
 });
 

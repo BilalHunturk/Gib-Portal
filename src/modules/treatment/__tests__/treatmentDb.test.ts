@@ -146,7 +146,7 @@ describe("treatmentDb", () => {
 
   it("returns the fallback for a missing setting and stores values", async () => {
     await expect(getSetting("yok", ["a"])).resolves.toEqual(["a"]);
-    await setSetting("sonIlaclamaFiyati", "1.500,00");
-    await expect(getSetting("sonIlaclamaFiyati", "")).resolves.toBe("1.500,00");
+    await setSetting("ornekAyar", "1.500,00");
+    await expect(getSetting("ornekAyar", "")).resolves.toBe("1.500,00");
   });
 });

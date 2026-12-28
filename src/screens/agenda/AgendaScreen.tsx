@@ -13,7 +13,7 @@ import { addDays, fromDay, longDayLabel, monthAccusative, monthName, toDay } fro
 import { requestBackup } from "../../modules/backup/driveBackup";
 import { addManualFirm, deleteManualFirm } from "../../modules/firms/firmDb";
 import { Button, FLOATING_BUTTON_HEIGHT, FloatingButton, colors, radius, spacing } from "../../ui";
-import { ScreenHeader, styles as common } from "../treatment/common";
+import { styles as common } from "../treatment/common";
 import { Action, ActionBar, actionsFor } from "./ActionBar";
 import { DayRect, Rect, dropDay, hoveredIndex, leavesForStrip, placeBar } from "./dragGeometry";
 import { NewVisitSheet } from "./NewVisitSheet";
@@ -23,7 +23,11 @@ import { VisitSheet } from "./VisitSheet";
 import { WaitingPanel } from "./WaitingPanel";
 import { WeekStrip, WeekStripHandle } from "./WeekStrip";
 
+/** Ana sayfadan gelindiğinde bugün açılır; `waiting` ise bekleyenler, `visitId` ise o ziyaret de. `key` her dokunuşta değişir. */
+export type AgendaTarget = { waiting: boolean; visitId?: string; key: number };
+
 type Props = {
+  target?: AgendaTarget;
   onOpenFirm: (firmId: string) => void;
   /** Kaydın Ek-1 formu; varsa o açılır, yoksa müşterisi dolu yeni form. */
   onOpenForm: (visit: Visit) => void;
@@ -38,7 +42,7 @@ const buzz = () => Vibration.vibrate(15);
 const failed = (err: any) => Alert.alert("Ajanda kaydedilemedi", String(err?.message ?? err));
 
 /** Kâğıt ajandanın yerine: hafta şeridi, günün firmaları ve bekleyenler. */
-export function AgendaScreen({ onOpenFirm, onOpenForm }: Props) {
+export function AgendaScreen({ target: opened, onOpenFirm, onOpenForm }: Props) {
   const insets = useSafeAreaInsets();
   const [today, setToday] = useState(() => toDay(new Date()));
   const [day, setDay] = useState(today);
@@ -88,6 +92,13 @@ export function AgendaScreen({ onOpenFirm, onOpenForm }: Props) {
     });
     return () => sub.remove();
   }, [today]);
+
+  useEffect(() => {
+    if (!opened) return;
+    setDay(toDay(new Date()));
+    setWaitingOpen(opened.waiting);
+    setOpenId(opened.visitId ?? null);
+  }, [opened]);
 
   useEffect(() => {
     if (!undo) return;
@@ -177,7 +188,7 @@ export function AgendaScreen({ onOpenFirm, onOpenForm }: Props) {
     setAdding(false);
     try {
       const { id, existed } = await addManualFirm({ ad }, Crypto.randomUUID());
-      const firm: AgendaFirm = byId.get(id) ?? { id, ad, telefon: "", adres: "", aylik: true, bekliyor: null, sonGidis: null };
+      const firm: AgendaFirm = byId.get(id) ?? { id, ad, telefon: "", adres: "", siklik: "aylik", bekliyor: null, sonGidis: null };
       write(firm, day, existed ? undefined : () => deleteManualFirm(id));
     } catch (err) {
       failed(err);
@@ -210,7 +221,7 @@ export function AgendaScreen({ onOpenFirm, onOpenForm }: Props) {
       const { count, firstDay, undo: back } = await prepareMonth(action.month);
       await load();
       if (firstDay) setDay(firstDay); // taslaklar görülüp oradan onaylanır
-      setUndo({ message: `${count} firma ${monthName(action.month)} ayına taslak yazıldı`, run: back });
+      setUndo({ message: `${count} ziyaret ${monthName(action.month)} ayına taslak yazıldı`, run: back });
     } catch (err) {
       failed(err);
     }
@@ -286,7 +297,7 @@ export function AgendaScreen({ onOpenFirm, onOpenForm }: Props) {
 
   return (
     <View
-      style={[common.screen, { paddingTop: insets.top + spacing.md }]}
+      style={[common.screen, { paddingTop: insets.top + spacing.xs }]}
       onLayout={(e) => setSize(e.nativeEvent.layout)}
       onTouchMove={(e) => onMove(e.nativeEvent.pageX, e.nativeEvent.pageY)}
       onTouchEnd={(e) => onRelease(e.nativeEvent.pageX, e.nativeEvent.pageY)}
@@ -295,18 +306,6 @@ export function AgendaScreen({ onOpenFirm, onOpenForm }: Props) {
         setMenu((m) => (m ? { ...m, pressing: false } : m));
       }}
     >
-      <ScreenHeader
-        title="Ajanda"
-        right={
-          action ? (
-            <Button
-              title={action.kind === "onayla" ? `${monthAccusative(action.month)} onayla` : `${monthAccusative(action.month)} hazırla`}
-              size="sm"
-              onPress={monthButton}
-            />
-          ) : null
-        }
-      />
       <WeekStrip
         handle={strip}
         selected={day}
@@ -326,7 +325,17 @@ export function AgendaScreen({ onOpenFirm, onOpenForm }: Props) {
         }}
       >
         <ScrollView contentContainerStyle={styles.page} scrollEnabled={still}>
-          <Text style={styles.dayTitle}>{longDayLabel(day)}</Text>
+          <View style={styles.dayRow}>
+            <Text style={styles.dayTitle}>{longDayLabel(day)}</Text>
+            {action ? (
+              <Button
+                title={`${monthAccusative(action.month)} ${action.kind === "onayla" ? "onayla" : "hazırla"}`}
+                variant={action.kind === "onayla" ? "primary" : "secondary"}
+                size="sm"
+                onPress={monthButton}
+              />
+            ) : null}
+          </View>
           {rows.map((v) => (
             <VisitCard key={v.id} visit={v} onPress={(x) => setOpenId(x.id)} onLongPress={openMenu} />
           ))}
@@ -432,7 +441,8 @@ const styles = StyleSheet.create({
   // Sağda bekleyenler sekmesine yer kalır.
   page: { paddingLeft: spacing.lg, paddingRight: 48, paddingTop: spacing.md, paddingBottom: 148, gap: spacing.sm },
   pageTarget: { backgroundColor: colors.primarySoft },
-  dayTitle: { fontSize: 17, fontWeight: "800", color: colors.text },
+  dayRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  dayTitle: { flex: 1, fontSize: 17, fontWeight: "800", color: colors.text },
   missedTitle: { fontSize: 15, fontWeight: "800", color: colors.warning, marginTop: spacing.lg },
   // Ekleme düğmesinin üstünde durur.
   undo: { position: "absolute", left: spacing.md, right: spacing.md, bottom: spacing.lg + FLOATING_BUTTON_HEIGHT + spacing.sm },

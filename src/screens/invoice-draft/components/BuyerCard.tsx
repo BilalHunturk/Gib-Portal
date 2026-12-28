@@ -10,6 +10,7 @@ import type { InvoiceDraftFormController } from "../hooks/useInvoiceDraftForm";
 import { useBuyerMemory } from "../hooks/useBuyerMemory";
 import { styles } from "../styles";
 import { trLower } from "../../../utils/trText";
+import { colors } from "../../../ui/theme";
 
 /** e-Arşivde TCKN'si bilinmeyen nihai tüketiciler için kullanılan değer. */
 const UNKNOWN_TCKN = "11111111111";
@@ -436,7 +437,7 @@ const suggestionStyles = StyleSheet.create({
   dismissText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#1f6feb",
+    color: colors.primary,
   },
   item: {
     paddingHorizontal: 12,

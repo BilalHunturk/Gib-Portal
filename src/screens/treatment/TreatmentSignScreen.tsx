@@ -17,7 +17,7 @@ import {
   saveForm,
 } from "../../modules/treatment/treatmentDb";
 import type { TreatmentForm } from "../../modules/treatment/treatment.types";
-import { Button, Field, spacing } from "../../ui";
+import { Button, Field, spacing, useKeyboardInset } from "../../ui";
 import { openPdfFile, sharePdfFile } from "../../utils/pdfActions";
 import { ScreenHeader, Section, styles } from "./common";
 
@@ -31,6 +31,7 @@ type Props = {
 
 export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Props) {
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardInset();
   const [form, setForm] = useState<TreatmentForm | null>(null);
   const [yetkiliAdi, setYetkiliAdi] = useState("");
   const [imza, setImza] = useState("");
@@ -115,7 +116,7 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
   const cancelled = form.status === "cancelled";
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
+    <View style={[styles.screen, { paddingTop: insets.top + spacing.md, paddingBottom: keyboard }]}>
       <ScreenHeader
         title={signed ? `Form ${form.formNo}` : "Müşteri İmzası"}
         subtitle={
@@ -130,7 +131,7 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
         onBack={signed ? onDone : onEdit}
       />
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, keyboard > 0 && { paddingBottom: spacing.xl }]} keyboardShouldPersistTaps="handled">
         <Section title="Özet">
           <Text style={{ fontWeight: "800", fontSize: 16 }}>{form.musteriAdi}</Text>
           <Text style={styles.muted}>{form.uygulamaAdresi}</Text>
@@ -162,16 +163,18 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
         )}
       </ScrollView>
 
-      <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
-        {signed ? (
-          <Button title="Bitti" variant="ghost" onPress={onDone} flex />
-        ) : (
-          <>
-            <Button title="Düzenle" variant="ghost" onPress={onEdit} />
-            <Button title="İmzala ve kaydet" onPress={sign} loading={busy} disabled={busy} flex />
-          </>
-        )}
-      </View>
+      {keyboard ? null : (
+        <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
+          {signed ? (
+            <Button title="Bitti" variant="ghost" size="lg" onPress={onDone} flex />
+          ) : (
+            <>
+              <Button title="Düzenle" variant="ghost" size="lg" onPress={onEdit} />
+              <Button title="İmzala ve kaydet" size="lg" onPress={sign} loading={busy} disabled={busy} flex />
+            </>
+          )}
+        </View>
+      )}
 
       <SignaturePad
         visible={padOpen}

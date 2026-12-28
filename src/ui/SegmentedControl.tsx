@@ -1,7 +1,7 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { colors, radius, spacing } from "./theme";
+import { colors, radius, spacing, touchTarget } from "./theme";
 
 type Option<T extends string> = { value: T; label: string };
 
@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
   },
   option: {
     flex: 1,
-    minHeight: 44,
+    minHeight: touchTarget,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: radius.md,
@@ -65,7 +65,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
   },
   compact: {
-    minHeight: 40,
+    minHeight: 44,
   },
   active: {
     backgroundColor: colors.primary,
@@ -76,6 +76,7 @@ const styles = StyleSheet.create({
   },
   text: {
     fontWeight: "700",
+    textAlign: "center",
     color: colors.text,
   },
   activeText: {

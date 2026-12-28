@@ -1,8 +1,8 @@
 import { useFocusEffect } from "@react-navigation/native";
 import dayjs from "dayjs";
 import * as Crypto from "expo-crypto";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { FirmRecord } from "../../modules/firms/firm.types";
@@ -12,15 +12,19 @@ import { ImportState, countMissingWeeks, startImport, stopImport, useImportState
 import { isRecent, matchesFirm } from "../../modules/firms/firmRules";
 import { formatTrDate } from "../../modules/treatment/formHtml";
 import { useGib } from "../../session/GibSession";
-import { Button, FloatingButton, SegmentedControl, colors, spacing } from "../../ui";
+import { Button, FloatingButton, SegmentedControl, colors, spacing, typography } from "../../ui";
 import { ScreenHeader, styles } from "../treatment/common";
 import { EditSheet } from "./EditSheet";
+import { ImportNotice, Notice } from "./ImportNotice";
 
 type Props = { onOpenFirm: (firmId: string) => void };
 type Filter = "all" | "recent" | "old";
 
 /** Aktarım sürerken liste bu kadar adımda bir tazelenir. */
 const RELOAD_EVERY = 10;
+
+/** Bildirimi gösterilmiş aktarım durumu. Sekmeye her dönüşte aynı bildirim çıkmasın. */
+let noticedFor: ImportState | null = null;
 
 function progressText({ asama, biten, toplam }: ImportState): string {
   if (!toplam) return "Hazırlanıyor…";
@@ -43,6 +47,7 @@ export function FirmListScreen({ onOpenFirm }: Props) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [adding, setAdding] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
 
   const load = useCallback(() => {
     (async () => {
@@ -56,7 +61,13 @@ export function FirmListScreen({ onOpenFirm }: Props) {
 
   useFocusEffect(load);
   const step = Math.floor(importState.biten / RELOAD_EVERY);
-  useEffect(load, [load, step, importState.asama, importState.calisiyor]);
+  const progress = `${importState.calisiyor} ${importState.asama} ${step}`;
+  const loadedAt = useRef(progress);
+  useEffect(() => {
+    if (loadedAt.current === progress) return; // ilk okumayı odaklanma yapar
+    loadedAt.current = progress;
+    load();
+  }, [load, progress]);
 
   const all = useMemo(() => records ?? [], [records]);
   const today = dayjs().format("YYYY-MM-DD");
@@ -71,7 +82,7 @@ export function FirmListScreen({ onOpenFirm }: Props) {
   const waiting = all.filter((r) => r.firm.ayrintiDurumu === "bekliyor").length;
   const failed = all.filter((r) => r.firm.ayrintiDurumu === "alinamadi").length;
 
-  /** Faturalardan hiç firma alınmadıysa ilk aktarım anlatılır; elle eklenenler sayılmaz. */
+  /** Faturalardan firma alınmış mı; elle eklenenler sayılmaz. */
   const imported = all.some((r) => r.firm.faturaSayisi > 0);
 
   async function addFirm(values: Record<string, string>) {
@@ -99,73 +110,63 @@ export function FirmListScreen({ onOpenFirm }: Props) {
     }
   }
 
-  function importPanel() {
-    if (importState.calisiyor) {
-      return (
-        <View style={styles.card}>
-          <Text style={{ color: colors.text, fontWeight: "700" }}>{progressText(importState)}</Text>
-          <Text style={styles.muted}>Uygulama açık kalsın. Bu sırada başka ekranlarda çalışabilirsiniz.</Text>
-          <Button title="Durdur" variant="ghost" size="sm" onPress={stopImport} />
-        </View>
-      );
-    }
-    const reason = stopReason(importState);
-    const remaining = [
-      missingWeeks ? `${missingWeeks} haftanın faturası` : "",
-      waiting ? `${waiting} firmanın adresi` : "",
-    ].filter(Boolean);
+  const remaining = [missingWeeks ? `${missingWeeks} haftanın faturası` : "", waiting ? `${waiting} firmanın adresi` : ""].filter(Boolean);
 
-    if (!imported) {
-      return (
-        <View style={styles.card}>
-          {reason ? <Text style={{ color: colors.danger }}>{reason}</Text> : null}
-          <Text style={styles.muted}>
-            Son 5 yılda fatura kestiğiniz firmalar GİB'den alınır. Birkaç dakika sürer; GİB'de hiçbir şey değişmez.
-          </Text>
-          <Button title="Faturalardan firmaları getir" onPress={() => start()} />
-        </View>
-      );
-    }
-    return (
-      <>
-        {reason || remaining.length ? (
-          <View style={styles.card}>
-            {reason ? <Text style={{ color: colors.danger }}>{reason}</Text> : null}
-            {remaining.length ? <Text style={styles.muted}>{`Henüz alınmadı: ${remaining.join(", ")}.`}</Text> : null}
-            <Button title="Devam et" size="sm" onPress={() => start()} />
-          </View>
-        ) : null}
-        {failed ? (
-          <View style={styles.card}>
-            <Text style={styles.muted}>{`${failed} firmanın adresi alınamadı.`}</Text>
-            <Button title="Yeniden dene" variant="secondary" size="sm" onPress={() => start(true)} />
-          </View>
-        ) : null}
-      </>
-    );
+  /** Yarım kalan ya da duran aktarım bir kez bildirilir; sonrası başlıktaki düğmede. */
+  function currentNotice(): Notice | null {
+    const resume = { title: "Devam et", onPress: () => start() };
+    const reason = stopReason(importState);
+    if (reason) return { text: reason, danger: true, action: resume };
+    if (imported && remaining.length) return { text: `Henüz alınmadı: ${remaining.join(", ")}.`, action: resume };
+    if (failed) return { text: `${failed} firmanın adresi alınamadı.`, action: { title: "Yeniden dene", onPress: () => start(true) } };
+    if (importState.sonuc === "bitti") return { text: "Firmalar güncel." };
+    return null;
   }
 
+  // Kayıtlar aktarımdan sonra yeniden okununca bakılır; sayılar o zaman doğrudur.
+  useEffect(() => {
+    if (!records || importState.calisiyor || noticedFor === importState) return;
+    noticedFor = importState;
+    setNotice(currentNotice());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [records]);
+
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
+    <View style={[styles.screen, { paddingTop: insets.top + spacing.xs }]}>
       <ScreenHeader
         title="Firmalar"
-        subtitle={all.length ? `${all.length} firma` : undefined}
         right={
-          imported && !importState.calisiyor && !missingWeeks && !waiting ? (
-            <Button title="Yenile" variant="ghost" size="sm" onPress={() => start()} />
+          all.length && !importState.calisiyor ? (
+            <Button title={imported ? "Yenile" : "GİB'den getir"} variant="ghost" size="sm" onPress={() => start(failed > 0)} />
           ) : null
         }
       />
+      {importState.calisiyor ? (
+        <View style={local.progress}>
+          <View style={{ flex: 1 }}>
+            <Text style={local.progressText}>{progressText(importState)}</Text>
+            <Text style={typography.hint}>Uygulama açık kalsın; başka ekranlarda çalışabilirsiniz.</Text>
+          </View>
+          <Button title="Durdur" variant="ghost" size="sm" onPress={stopImport} />
+        </View>
+      ) : null}
 
       <FlatList
         data={visible}
         keyExtractor={(r) => r.firm.id}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingTop: spacing.xs }]}
         keyboardShouldPersistTaps="handled"
         ListHeaderComponent={
           records ? (
-            <View style={{ gap: spacing.md }}>
-              {importPanel()}
+            <View style={{ gap: spacing.sm }}>
+              {!all.length && !importState.calisiyor ? (
+                <View style={styles.card}>
+                  <Text style={styles.muted}>
+                    Son 5 yılda fatura kestiğiniz firmalar GİB'den alınır. Birkaç dakika sürer; GİB'de hiçbir şey değişmez.
+                  </Text>
+                  <Button title="Faturalardan firmaları getir" onPress={() => start()} />
+                </View>
+              ) : null}
               {all.length ? (
                 <>
                   <TextInput
@@ -184,6 +185,7 @@ export function FirmListScreen({ onOpenFirm }: Props) {
                     ]}
                     value={filter}
                     onChange={setFilter}
+                    compact
                   />
                 </>
               ) : null}
@@ -213,6 +215,7 @@ export function FirmListScreen({ onOpenFirm }: Props) {
           onSave={addFirm}
         />
       ) : null}
+      {notice ? <ImportNotice notice={notice} onClose={() => setNotice(null)} /> : null}
     </View>
   );
 }
@@ -239,4 +242,9 @@ const FirmRow = React.memo(function FirmRow({
       <Text style={styles.muted}>{info.filter(Boolean).join(" · ")}</Text>
     </Pressable>
   );
+});
+
+const local = StyleSheet.create({
+  progress: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
+  progressText: { fontWeight: "700", color: colors.text },
 });

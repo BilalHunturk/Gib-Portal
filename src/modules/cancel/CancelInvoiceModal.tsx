@@ -17,6 +17,7 @@ import { formatTrMoney } from "../../utils/money";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "../../ui";
 import { getCancelRequest, recordCancelRequest } from "./cancelRequestStore";
+import { colors } from "../../ui/theme";
 
 type Props = {
   visible: boolean;
@@ -292,7 +293,7 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   close: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "700",
   },
   summary: {
@@ -381,7 +382,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   doneButton: {
-    backgroundColor: "#1f6feb",
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",

@@ -3,7 +3,8 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import React, { useState } from "react";
 import { Alert, Linking, Pressable, StyleSheet, View } from "react-native";
 
-import { PRIVACY_URL } from "../config/links";
+import { expo } from "../../app.json";
+import { PRIVACY_URL, SUPPORT_EMAIL } from "../config/links";
 import { useGib } from "../session/GibSession";
 import { SideMenu, colors, radius, touchTarget } from "../ui";
 import type { RootStackParamList } from "./AppNavigator";
@@ -18,6 +19,12 @@ const PAGES = [
 
 const openPrivacy = () =>
   Linking.openURL(PRIVACY_URL).catch(() => Alert.alert("Sayfa açılamadı", "İnternet bağlantınızı kontrol edin."));
+
+/** Telefonun posta uygulamasında boş bir ileti açar; göndermek kullanıcıya kalır. */
+const openSupport = () =>
+  Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`${expo.name} ${expo.version}`)}`).catch(() =>
+    Alert.alert("E-posta uygulaması açılamadı", `Bize ${SUPPORT_EMAIL} adresinden yazabilirsiniz.`)
+  );
 
 /** Her sayfanın sağ üstündeki ☰ ve açtığı menü. Ayar ekranı üste açılır, alttaki sayfada yazılanlar durur. */
 export function MenuButton({ disabled }: { disabled?: boolean }) {
@@ -49,7 +56,10 @@ export function MenuButton({ disabled }: { disabled?: boolean }) {
         onClose={() => setOpen(false)}
         groups={[
           PAGES.map(({ name, label }) => ({ label, current: route.name === name, onPress: () => navigation.navigate(name) })),
-          [{ label: "Gizlilik politikası", onPress: openPrivacy }],
+          [
+            { label: "Bize yazın", onPress: openSupport },
+            { label: "Gizlilik politikası", onPress: openPrivacy },
+          ],
         ]}
         footer={
           signedIn

@@ -41,7 +41,7 @@ export function TimeField({ label, value, onChange, error }: Props) {
         accessibilityLabel={`${label}: ${value || "seçilmedi"}`}
         style={{
           borderWidth: 1,
-          borderColor: error ? colors.danger : colors.border,
+          borderColor: error ? colors.danger : colors.borderStrong,
           borderRadius: radius.md,
           paddingVertical: spacing.md,
           alignItems: "center",

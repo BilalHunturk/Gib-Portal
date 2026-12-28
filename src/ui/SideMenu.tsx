@@ -24,7 +24,7 @@ type Props = {
 const PANEL_WIDTH = 288;
 const DURATION = 180;
 
-/** Soldan açılan menü. Boş yere dokununca veya geri tuşuyla kapanır. */
+/** ☰ sağ üstte olduğu için sağdan açılan menü. Boş yere dokununca veya geri tuşuyla kapanır. */
 export function SideMenu({ visible, onClose, groups, footer }: Props) {
   const insets = useSafeAreaInsets();
   const progress = useRef(new Animated.Value(0)).current;
@@ -79,7 +79,7 @@ export function SideMenu({ visible, onClose, groups, footer }: Props) {
           { paddingTop: insets.top + spacing.lg, paddingBottom: insets.bottom + spacing.md },
           {
             transform: [
-              { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [-PANEL_WIDTH, 0] }) },
+              { translateX: progress.interpolate({ inputRange: [0, 1], outputRange: [PANEL_WIDTH, 0] }) },
             ],
           },
         ]}
@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: 0,
     bottom: 0,
-    left: 0,
+    right: 0,
     width: PANEL_WIDTH,
     paddingHorizontal: spacing.md,
     backgroundColor: colors.surface,

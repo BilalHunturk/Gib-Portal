@@ -45,7 +45,7 @@ export const styles = StyleSheet.create({
     fontWeight: "800",
   },
   modalCloseText: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "800",
   },
   modalList: {
@@ -95,7 +95,7 @@ export const styles = StyleSheet.create({
     alignItems: "center",
   },
   backButtonText: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "700",
   },
   card: {
@@ -231,7 +231,7 @@ export const styles = StyleSheet.create({
     marginRight: 8,
   },
   buyerChipText: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "700",
   },
   lineTitle: {
@@ -267,19 +267,19 @@ export const styles = StyleSheet.create({
     paddingVertical: 7,
   },
   addSmallButtonText: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "800",
   },
   addLineButton: {
     borderWidth: 1,
-    borderColor: "#1f6feb",
+    borderColor: colors.primary,
     borderRadius: 10,
     padding: 12,
     alignItems: "center",
     backgroundColor: "#fff",
   },
   addLineButtonText: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "800",
   },
   removeButton: {
@@ -303,7 +303,7 @@ export const styles = StyleSheet.create({
   },
   createButton: {
     marginTop: 16,
-    backgroundColor: "#1f6feb",
+    backgroundColor: colors.primary,
     borderRadius: 10,
     padding: 14,
     alignItems: "center",
@@ -337,9 +337,9 @@ export const styles = StyleSheet.create({
   },
 
   headerBackButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: "#fff",
     alignItems: "center",
     justifyContent: "center",
@@ -394,7 +394,7 @@ export const styles = StyleSheet.create({
   },
 
   bankBoxAction: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "800",
   },
 
@@ -450,7 +450,7 @@ export const styles = StyleSheet.create({
   },
 
   bottomCreateButton: {
-    backgroundColor: "#1f6feb",
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingHorizontal: 18,
     paddingVertical: 13,
@@ -492,7 +492,7 @@ export const styles = StyleSheet.create({
 
   bottomPdfButton: {
     flex: 1.15,
-    backgroundColor: "#1f6feb",
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingHorizontal: 10,
     paddingVertical: 13,
@@ -533,7 +533,7 @@ export const styles = StyleSheet.create({
   },
 
   advancedToggle: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "800",
   },
 
@@ -565,8 +565,8 @@ export const styles = StyleSheet.create({
   },
 
   quickOptionActive: {
-    backgroundColor: "#1f6feb",
-    borderColor: "#1f6feb",
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
 
   quickOptionText: {
@@ -595,8 +595,8 @@ export const styles = StyleSheet.create({
   },
 
   buyerTypeButtonActive: {
-    backgroundColor: "#1f6feb",
-    borderColor: "#1f6feb",
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
 
   buyerTypeText: {
@@ -624,7 +624,7 @@ export const styles = StyleSheet.create({
   },
 
   inlineExpandAction: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "800",
   },
   successCard: {
@@ -689,12 +689,14 @@ export const styles = StyleSheet.create({
 
   newInvoiceInlineButton: {
     alignSelf: "flex-start",
+    minHeight: touchTarget,
+    justifyContent: "center",
     paddingVertical: 6,
     paddingHorizontal: 4,
   },
 
   newInvoiceInlineButtonText: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "900",
   },
 
@@ -707,14 +709,14 @@ export const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#fff",
     borderWidth: 1,
-    borderColor: "#1f6feb",
+    borderColor: colors.primary,
     borderRadius: 10,
     padding: 12,
     alignItems: "center",
   },
 
   secondaryActionButtonText: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "900",
   },
 

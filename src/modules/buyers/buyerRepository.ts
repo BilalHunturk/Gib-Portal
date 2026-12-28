@@ -233,6 +233,11 @@ export async function searchBuyers(query: string, limit = 20): Promise<SavedBuye
   return [...matches, ...firms];
 }
 
+export async function getBuyerByNumber(vknTckn: string): Promise<SavedBuyer | null> {
+  const [row] = await sqlAll<SavedBuyer>(`SELECT * FROM buyers WHERE vknTckn = ? LIMIT 1`, [vknTckn]);
+  return row ? hydrateBuyer(row) : null;
+}
+
 async function buyersByIds(ids: string[]): Promise<SavedBuyer[]> {
   if (ids.length === 0) return [];
   const rows = await sqlAll<SavedBuyer>(`SELECT * FROM buyers WHERE id IN (${ids.map(() => "?").join(", ")})`, ids);

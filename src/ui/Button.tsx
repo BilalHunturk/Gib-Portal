@@ -8,7 +8,7 @@ import {
   ViewStyle,
 } from "react-native";
 
-import { colors, radius, spacing, touchTarget } from "./theme";
+import { colors, fieldTarget, radius, spacing, touchTarget } from "./theme";
 
 type Variant = "primary" | "secondary" | "ghost" | "success" | "successOutline" | "danger";
 
@@ -16,7 +16,8 @@ type Props = {
   title: string;
   onPress: () => void;
   variant?: Variant;
-  size?: "md" | "sm";
+  /** lg: sahada en çok basılan ana düğme. */
+  size?: "lg" | "md" | "sm";
   loading?: boolean;
   disabled?: boolean;
   /** Yatayda kalan alanı doldur. */
@@ -52,12 +53,14 @@ export function Button({
     <Pressable
       onPress={onPress}
       disabled={inactive}
+      hitSlop={size === "sm" ? 2 : undefined}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: Boolean(inactive), busy: Boolean(loading) }}
       style={({ pressed }) => [
         styles.base,
         size === "sm" && styles.small,
+        size === "lg" && styles.large,
         { backgroundColor: tone.bg, borderColor: tone.border },
         flex && styles.flex,
         pressed && !inactive && styles.pressed,
@@ -85,8 +88,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: spacing.lg,
   },
+  large: {
+    minHeight: fieldTarget,
+  },
   small: {
-    minHeight: 40,
+    minHeight: 44,
     paddingHorizontal: spacing.md,
     borderRadius: radius.sm + 2,
   },
@@ -102,6 +108,7 @@ const styles = StyleSheet.create({
   text: {
     fontSize: 16,
     fontWeight: "800",
+    textAlign: "center",
   },
   smallText: {
     fontSize: 14,

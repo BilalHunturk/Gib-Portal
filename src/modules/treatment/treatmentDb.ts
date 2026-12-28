@@ -12,7 +12,6 @@ import type { Biocide, FirmProfile, TreatmentForm } from "./treatment.types";
 export const SETTING_KEYS = {
   hedefZararlilar: "hedefZararlilar",
   oneriMetinleri: "oneriMetinleri",
-  sonIlaclamaFiyati: "sonIlaclamaFiyati",
 } as const;
 
 const TABLES = [

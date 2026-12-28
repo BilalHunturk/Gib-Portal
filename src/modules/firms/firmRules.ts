@@ -25,10 +25,15 @@ export function fold(value: string): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
+/** Tek bir alıcıya ait numara mı? Kimliksiz alıcıların ortak numarası sayılmaz. */
+export function hasRealNumber(vknTckn: string): boolean {
+  const no = digits(vknTckn);
+  return Boolean(no) && no !== ANONYMOUS;
+}
+
 /** Aynı numara aynı firmadır; kimliksiz alıcılar ada göre ayrılır. */
 export function firmIdOf(vknTckn: string, ad: string): string {
-  const no = digits(vknTckn);
-  return no && no !== ANONYMOUS ? `vkn:${no}` : `ad:${lowerTr(ad)}`;
+  return hasRealNumber(vknTckn) ? `vkn:${digits(vknTckn)}` : `ad:${lowerTr(ad)}`;
 }
 
 export function toFirmInvoice(
@@ -58,12 +63,20 @@ export function isRecent(firm: Pick<Firm, "sonFatura">, today: string): boolean 
   return firm.sonFatura >= dayjs(today).subtract(RECENT_DAYS, "day").format(DAY);
 }
 
+/** Aramada bakılan metin; her tuşta yeniden hazırlanmasın diye ayrıdır. */
+export type SearchText = { text: string; phone: string };
+
+export function searchTextOf({ firm, addresses }: FirmRecord): SearchText {
+  return {
+    text: fold([firm.ad, firm.vknTckn, ...addresses.flatMap((a) => [a.adres, a.ilce, a.sehir])].join(" ")),
+    phone: digits(firm.telefon),
+  };
+}
+
+export const matchesFirm = (record: FirmRecord, query: string) => matchesText(searchTextOf(record), query);
+
 /** Sorgudaki her kelime ad, numara, telefon ya da adreste geçmeli. */
-export function matchesFirm({ firm, addresses }: FirmRecord, query: string): boolean {
-  const text = fold(
-    [firm.ad, firm.vknTckn, ...addresses.flatMap((a) => [a.adres, a.ilce, a.sehir])].join(" ")
-  );
-  const phone = digits(firm.telefon);
+export function matchesText({ text, phone }: SearchText, query: string): boolean {
   const asNumber = digits(query);
   if (asNumber && /^[\d\s+()-]+$/.test(query) && phone.includes(asNumber.replace(/^0/, ""))) {
     return true;

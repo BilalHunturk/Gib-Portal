@@ -24,12 +24,12 @@ import { startPlan } from "../modules/plan/newPlan";
 import { skipSetup } from "../modules/treatment/setup";
 import type { TreatmentForm } from "../modules/treatment/treatment.types";
 import { MainTabs, TabParamList } from "./MainTabs";
-import { searchBuyers } from "../modules/buyers/buyerRepository";
 import type { SavedBuyer } from "../modules/buyers/buyer.types";
 import { CustomerDraft, customerFromBuyer } from "../modules/treatment/customer";
 import { linkInvoice } from "../modules/treatment/formRules";
+import { savedBuyerForForm } from "../modules/treatment/formBuyer";
 import { InvoicePrefill, buildInvoicePrefill, buyerForInvoice } from "../modules/treatment/invoicePrefill";
-import { SETTING_KEYS, getFirmProfile, getForm, getSetting, saveForm, setSetting } from "../modules/treatment/treatmentDb";
+import { getFirmProfile, getForm, saveForm } from "../modules/treatment/treatmentDb";
 import { Alert } from "react-native";
 
 export type RootStackParamList = {
@@ -64,25 +64,15 @@ async function prefillFromForm(formId: string): Promise<InvoicePrefill | null> {
     Alert.alert("Fatura zaten kesildi", `Bu forma bağlı fatura: ${form.invoiceBelgeNo || form.invoiceEttn}`);
     return null;
   }
-  // Formda yalnızca serbest müşteri adı var (VKN yok): faturanın alıcısı
-  // fatura ekranında VKN/TCKN ile girilir; kalem ve not yine dolu gelir.
-  const saved = form.buyerVknTckn
-    ? (await searchBuyers(form.buyerVknTckn, 5)).find((b) => b.vknTckn === form.buyerVknTckn)
-    : undefined;
-  const buyer = buyerForInvoice(form, saved);
-  const lastPrice = await getSetting(SETTING_KEYS.sonIlaclamaFiyati, "");
-  return buildInvoicePrefill(form, buyer, lastPrice);
+  return buildInvoicePrefill(form, buyerForInvoice(form, await savedBuyerForForm(form)));
 }
 
-/** Taslak oluşunca faturayı forma bağlar ve fiyatı bir sonraki fatura için hatırlar. */
-async function linkInvoiceToForm(formId: string, ettn: string, belgeNo: string, birimFiyat: string) {
+/** Taslak oluşunca faturayı forma bağlar. */
+async function linkInvoiceToForm(formId: string, ettn: string, belgeNo: string) {
   try {
     const form = await getForm(formId);
     if (form) {
       await saveForm(linkInvoice(form, { ettn, belgeNo }, new Date()));
-    }
-    if (birimFiyat.trim()) {
-      await setSetting(SETTING_KEYS.sonIlaclamaFiyati, birimFiyat.trim());
     }
   } catch (err) {
     console.warn("fatura forma bağlanamadı", err);
@@ -187,10 +177,10 @@ export function AppNavigator({ needsSetup }: Props) {
                   onEditDraft={(edit) => navigation.replace("InvoiceDraft", { edit })}
                   onDraftChanged={setChangedDocument}
                   onListOutdated={() => setListVersion((v) => v + 1)}
-                  onDraftCreated={(doc, birimFiyat) => {
+                  onDraftCreated={(doc) => {
                     const formId = route.params?.formId;
                     if (formId) {
-                      linkInvoiceToForm(formId, doc.ettn, doc.belgeNo, birimFiyat);
+                      linkInvoiceToForm(formId, doc.ettn, doc.belgeNo);
                     }
                   }}
                 />

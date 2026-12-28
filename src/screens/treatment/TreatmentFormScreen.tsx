@@ -1,11 +1,29 @@
 import * as Crypto from "expo-crypto";
 import { useFocusEffect } from "@react-navigation/native";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, BackHandler, ScrollView, Text, View } from "react-native";
+import { AccessibilityInfo, Alert, AppState, BackHandler, LayoutChangeEvent, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { CustomerDraft } from "../../modules/treatment/customer";
-import { FormErrors, customerFields, draftFromForm, renameCustomer, validateForDraft, withStartDate } from "../../modules/treatment/formRules";
+import { CustomerOption, loadCustomers, matchCustomers } from "../../modules/treatment/customerSearch";
+import {
+  FormErrorField,
+  FormErrors,
+  customerFields,
+  draftFromForm,
+  missingFields,
+  renameCustomer,
+  validateForDraft,
+  withStartDate,
+} from "../../modules/treatment/formRules";
+import {
+  EMPTY_WORK,
+  PreviousFormFinder,
+  RepeatedWork,
+  isUntouched,
+  loadPreviousForms,
+  repeatWork,
+} from "../../modules/treatment/previousForm";
 import {
   SETTING_KEYS,
   getFirmProfile,
@@ -24,7 +42,7 @@ import type {
   UygulamaSekli,
   YerTuru,
 } from "../../modules/treatment/treatment.types";
-import { Button, Field, SegmentedControl, spacing } from "../../ui";
+import { Button, Field, SegmentedControl, colors, radius, spacing, touchTarget, useKeyboardInset } from "../../ui";
 import { Chip, ScreenHeader, Section, styles } from "./common";
 import { DEFAULT_ONERILER, DEFAULT_ZARARLILAR } from "./FirmProfileScreen";
 import { TimeField } from "./TimeField";
@@ -56,7 +74,44 @@ const trToIso = (tr: string) => {
   return m ? `${m[3]}-${pad(Number(m[2]))}-${pad(Number(m[1]))}` : tr;
 };
 
-type RecentCustomer ={ musteriAdi: string; uygulamaAdresi: string };
+/** Eksik alanın bulunduğu bölüm ve bölümün içindeki satır; ekran oraya kaydırılır. */
+const PLACES: Partial<Record<FormErrorField, [section: string, row?: string]>> = {
+  musteri: ["musteri"],
+  uygulamaAdresi: ["musteri", "adres"],
+  biocides: ["ilac"],
+  uygulamaSekilleri: ["sekil"],
+  digerSekilAciklama: ["sekil"],
+  hedefZararli: ["yer"],
+  tarih: ["yer", "tarih"],
+  bitisTarihi: ["yer", "tarih"],
+  baslangicSaati: ["yer", "saat"],
+  bitisSaati: ["yer", "saat"],
+  daireSayisi: ["yer", "daire"],
+  alanM2: ["yer", "alan"],
+  oneriler: ["oneri"],
+  uygulayicilar: ["uygulayici"],
+};
+
+/** Önceki formdan kendiliğinden gelen bilgiler. */
+type Filled = { work: RepeatedWork; ad: string; tarih: string; ilacEksik: boolean };
+
+/** Müşterinin son imzalı formuyla doldurur; önceki formu yoksa olduğu gibi bırakır. */
+function fillFromPrevious(
+  form: TreatmentForm,
+  find: PreviousFormFinder | null,
+  catalog: Biocide[]
+): { form: TreatmentForm; filled: Filled | null } {
+  const previous = find?.(form);
+  if (!previous) return { form, filled: null };
+  const uygulamaAdresi = form.uygulamaAdresi.trim() ? form.uygulamaAdresi : previous.uygulamaAdresi;
+  const work = repeatWork(previous, catalog, uygulamaAdresi);
+  return {
+    form: { ...form, uygulamaAdresi, ...work },
+    filled: { work, ad: form.musteriAdi.trim(), tarih: previous.tarih, ilacEksik: work.biocides.length < previous.biocides.length },
+  };
+}
+
+type RecentCustomer = Pick<TreatmentForm, "musteriAdi" | "uygulamaAdresi" | "customer" | "buyerVknTckn">;
 
 /** Önceki formlardaki müşteri adları (en yeni önce, tekrarsız). */
 function recentCustomers(forms: TreatmentForm[], limit: number): RecentCustomer[] {
@@ -67,7 +122,7 @@ function recentCustomers(forms: TreatmentForm[], limit: number): RecentCustomer[
     const key = trLower(name);
     if (!name || seen.has(key)) continue;
     seen.add(key);
-    out.push({ musteriAdi: name, uygulamaAdresi: f.uygulamaAdresi });
+    out.push({ musteriAdi: name, uygulamaAdresi: f.uygulamaAdresi, customer: f.customer, buyerVknTckn: f.buyerVknTckn });
     if (out.length >= limit) break;
   }
   return out;
@@ -119,7 +174,14 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
   const [zararlilar, setZararlilar] = useState<string[]>(DEFAULT_ZARARLILAR);
   const [oneriMetinleri, setOneriMetinleri] = useState<string[]>(DEFAULT_ONERILER);
   const [recent, setRecent] = useState<RecentCustomer[]>([]);
-  const [errors, setErrors] = useState<FormErrors>({});
+  const [customers, setCustomers] = useState<CustomerOption[]>([]);
+  const [findPrevious, setFindPrevious] = useState<PreviousFormFinder | null>(null);
+  const [filled, setFilled] = useState<Filled | null>(null);
+  /** "İmzaya geç"e basıldı; bundan sonra eksikler işaretli durur, doldukça silinir. */
+  const [checked, setChecked] = useState(false);
+  const keyboard = useKeyboardInset();
+  const scroll = useRef<ScrollView>(null);
+  const tops = useRef<Record<string, number>>({});
   const [tarihText, setTarihText] = useState("");
   const [bitisTarihiText, setBitisTarihiText] = useState("");
   const dirty = useRef(false);
@@ -139,6 +201,9 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
         setZararlilar(await getSetting(SETTING_KEYS.hedefZararlilar, DEFAULT_ZARARLILAR));
         setOneriMetinleri(await getSetting(SETTING_KEYS.oneriMetinleri, DEFAULT_ONERILER));
         setRecent(recentCustomers(await listForms(), 8));
+        setCustomers(await loadCustomers());
+        const find = await loadPreviousForms();
+        setFindPrevious(() => find);
       })().catch((err) => console.warn("ayarlar okunamadı", err));
     }, [])
   );
@@ -158,11 +223,20 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
       // Kopya yalnızca bellekte açılır; değişiklik yapılınca veya imzaya
       // geçilince kaydedilir. Vazgeçilirse arşivde iz kalmaz.
       const source = !existing && copyFromId ? await getForm(copyFromId) : null;
-      const f =
+      let f =
         existing ??
         (source
           ? draftFromForm(source, Crypto.randomUUID(), new Date(), copyMode)
           : { ...newForm(p), ...(customer ? customerFields(customer) : {}), ...(visitId ? { visitId } : {}) });
+      if (!existing && !source && customer) {
+        const find = await loadPreviousForms().catch((err) => {
+          console.warn("önceki form okunamadı", err); // form yine de boş açılır
+          return null;
+        });
+        const result = fillFromPrevious(f, find, await listBiocides());
+        f = result.form;
+        setFilled(result.filled);
+      }
       setTarihText(isoToTr(f.tarih));
       lastValidStart.current = f.tarih;
       setBitisTarihiText(f.bitisTarihi ? isoToTr(f.bitisTarihi) : "");
@@ -224,6 +298,29 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
     setForm((f) => (f ? { ...f, ...patch } : f));
   }
 
+  /** Müşteri seçilince iş bilgileri onun son formundan gelir; elle yazılmış bilgi ezilmez. */
+  function chooseCustomer(patch: Partial<TreatmentForm>) {
+    if (!form) return;
+    if (!isUntouched(form, filled?.work ?? null)) return update(patch);
+    const next = fillFromPrevious({ ...form, ...EMPTY_WORK, ...patch }, findPrevious, catalog);
+    setFilled(next.filled);
+    update(next.form);
+  }
+
+  /** Ad değişince başka müşteriden gelmiş bilgiler formda kalmaz. */
+  function typeCustomer(name: string) {
+    if (!form) return;
+    const patch = renameCustomer(form, name);
+    if (!filled || !isUntouched(form, filled.work)) return update(patch);
+    setFilled(null);
+    update({ ...patch, ...EMPTY_WORK });
+  }
+
+  /** Yazılan ada uyan kayıtlı müşteriler; seçim yapılınca kapanır. */
+  const linked = Boolean(form?.customer);
+  const typed = form?.musteriAdi ?? "";
+  const found = useMemo(() => (linked ? [] : matchCustomers(customers, typed, 6)), [linked, customers, typed]);
+
   const selectedBiocideIds = useMemo(() => new Set(form?.biocides.map((b) => b.biocideId)), [form?.biocides]);
 
   if (!form) {
@@ -232,6 +329,20 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
         <ScreenHeader title="İlaçlama Formu" onBack={onBack} />
       </View>
     );
+  }
+
+  const errors: FormErrors = checked ? validateForDraft(form, profile) : {};
+  const missing = missingFields(errors);
+
+  const at = (key: string) => (e: LayoutChangeEvent) => {
+    tops.current[key] = e.nativeEvent.layout.y;
+  };
+
+  function scrollTo(field: FormErrorField) {
+    const [section, row] = PLACES[field] ?? [];
+    if (!section) return;
+    const y = (tops.current[section] ?? 0) + (row ? tops.current[row] ?? 0 : 0);
+    scroll.current?.scrollTo({ y: Math.max(0, y - spacing.md), animated: true });
   }
 
   function toggleBiocide(b: Biocide) {
@@ -265,7 +376,7 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
   async function goSign() {
     if (!form) return;
     const found = validateForDraft(form, profile);
-    setErrors(found);
+    setChecked(true);
 
     if (found.firmProfile) {
       Alert.alert("Firma bilgileri eksik", "Önce firma ayarlarını tamamlayın (izin tarih/sayı, mesul müdür…).", [
@@ -274,8 +385,10 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
       ]);
       return;
     }
-    if (Object.keys(found).length > 0) {
-      Alert.alert("Eksik bilgi", "Kırmızı ile işaretli alanları doldurun.");
+    const [first, ...others] = missingFields(found);
+    if (first) {
+      scrollTo(first);
+      AccessibilityInfo.announceForAccessibility(`${others.length + 1} eksik alan var`);
       return;
     }
 
@@ -289,7 +402,7 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
   }
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
+    <View style={[styles.screen, { paddingTop: insets.top + spacing.md, paddingBottom: keyboard }]}>
       <ScreenHeader
         title="İlaçlama Formu"
         subtitle={
@@ -304,8 +417,8 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
         onBack={leave}
       />
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Section title="Müşteri">
+      <ScrollView ref={scroll} contentContainerStyle={[styles.content, keyboard > 0 && { paddingBottom: spacing.xl }]} keyboardShouldPersistTaps="handled">
+        <Section title="Müşteri" onLayout={at("musteri")}>
           {recent.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <View style={styles.row}>
@@ -314,7 +427,13 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
                     key={c.musteriAdi}
                     label={c.musteriAdi}
                     selected={c.musteriAdi === form.musteriAdi.trim()}
-                    onPress={() => update({ ...renameCustomer(form, c.musteriAdi), uygulamaAdresi: c.uygulamaAdresi })}
+                    onPress={() =>
+                      chooseCustomer({
+                        // Eski formda firma seçilmişse vergi numarası da gelsin.
+                        ...(c.customer ? { musteriAdi: c.musteriAdi, customer: c.customer, buyerVknTckn: c.buyerVknTckn } : renameCustomer(form, c.musteriAdi)),
+                        uygulamaAdresi: c.uygulamaAdresi,
+                      })
+                    }
                   />
                 ))}
               </View>
@@ -323,21 +442,74 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
           <Field
             label="Müşteri adı (formda yazacak başlık)"
             value={form.musteriAdi}
-            onChangeText={(t) => update(renameCustomer(form, t))}
-            placeholder="Örn. Örnek Otel"
+            onChangeText={typeCustomer}
+            placeholder="Ad, vergi no, telefon veya ilçe yazın"
+            autoCorrect={false}
             error={errors.musteri}
           />
-          <Field
-            label="Uygulama adresi"
-            value={form.uygulamaAdresi}
-            onChangeText={(t) => update({ uygulamaAdresi: t })}
-            placeholder="Mahalle, cadde/sokak, no, ilçe/şehir"
-            multiline
-            error={errors.uygulamaAdresi}
-          />
+          {linked ? (
+            <Text style={styles.muted}>
+              {form.customer!.vknTckn ? `✓ Kayıtlı firma · ${form.customer!.vknTckn}` : "✓ Kayıtlı firma"}
+            </Text>
+          ) : null}
+          {found.length ? (
+            <View>
+              <Text style={styles.muted}>Kayıtlı firmalar</Text>
+              {found.map((o) => (
+                <Pressable
+                  key={o.key}
+                  style={({ pressed }) => [
+                    { minHeight: touchTarget, justifyContent: "center", paddingVertical: spacing.xs, borderBottomWidth: 1, borderBottomColor: colors.border },
+                    pressed && { backgroundColor: colors.primarySoft },
+                  ]}
+                  onPress={() => chooseCustomer(customerFields(o.customer))}
+                  accessibilityRole="button"
+                >
+                  <Text style={{ fontSize: 16, fontWeight: "700", color: colors.text }} numberOfLines={1}>
+                    {o.ad}
+                  </Text>
+                  {o.adres ? (
+                    <Text style={styles.muted} numberOfLines={1}>
+                      {o.adres}
+                    </Text>
+                  ) : null}
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          <View onLayout={at("adres")}>
+            <Field
+              label="Uygulama adresi"
+              value={form.uygulamaAdresi}
+              onChangeText={(t) => update({ uygulamaAdresi: t })}
+              placeholder="Mahalle, cadde/sokak, no, ilçe/şehir"
+              multiline
+              error={errors.uygulamaAdresi}
+            />
+          </View>
+          {filled ? (
+            <View style={[styles.row, { padding: spacing.sm, paddingLeft: spacing.md, borderRadius: radius.md, backgroundColor: colors.warningSoft }]}>
+              <Text style={{ flex: 1, fontSize: 14, color: colors.warning }}>
+                {/* Gelen bilgi elle değiştirildikten sonra müşteri değişmişse kimin bilgisi olduğu görünsün. */}
+                {filled.ad === form.musteriAdi.trim() ? "" : `${filled.ad}: `}
+                {`${isoToTr(filled.tarih)} tarihli formdan dolduruldu, kontrol edin.`}
+                {filled.ilacEksik ? " O formdaki bir ilaç artık listenizde yok, eklenmedi." : ""}
+              </Text>
+              <Button
+                title="Boşalt"
+                size="sm"
+                variant="ghost"
+                accessibilityLabel="Önceki formdan gelen bilgileri boşalt"
+                onPress={() => {
+                  setFilled(null);
+                  update(EMPTY_WORK);
+                }}
+              />
+            </View>
+          ) : null}
         </Section>
 
-        <Section title="Kullanılan ilaç" error={errors.biocides}>
+        <Section title="Kullanılan ilaç" error={errors.biocides} onLayout={at("ilac")}>
           {catalog.length === 0 ? (
             <Button title="İlaç listesini doldur (Firma ayarları)" variant="secondary" onPress={onOpenProfile} />
           ) : (
@@ -365,7 +537,7 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
           })}
         </Section>
 
-        <Section title="Uygulama şekli" error={errors.uygulamaSekilleri ?? errors.digerSekilAciklama}>
+        <Section title="Uygulama şekli" error={errors.uygulamaSekilleri ?? errors.digerSekilAciklama} onLayout={at("sekil")}>
           <View style={styles.chipWrap}>
             {METHODS.map(([key, label]) => (
               <Chip key={key} label={label} selected={form.uygulamaSekilleri.includes(key)} onPress={() => toggleMethod(key)} />
@@ -376,14 +548,14 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
           ) : null}
         </Section>
 
-        <Section title="Uygulama yeri ve zamanı">
+        <Section title="Uygulama yeri ve zamanı" onLayout={at("yer")}>
           <View style={styles.chipWrap}>
             {zararlilar.map((z) => (
               <Chip key={z} label={z} selected={form.hedefZararli.includes(z)} onPress={() => toggleZararli(z)} />
             ))}
           </View>
           <Field label="Hedef zararlı türü/adı" value={form.hedefZararli} onChangeText={(t) => update({ hedefZararli: t })} error={errors.hedefZararli} />
-          <View style={styles.row}>
+          <View style={[styles.row, { alignItems: "flex-start" }]} onLayout={at("tarih")}>
             <Field
               label="Başlangıç tarihi"
               placeholder="GG.AA.YYYY"
@@ -415,7 +587,7 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
               containerStyle={{ flex: 1 }}
             />
           </View>
-          <View style={styles.row}>
+          <View style={[styles.row, { alignItems: "flex-start" }]} onLayout={at("saat")}>
             <TimeField
               label="Başlangıç saati"
               value={form.baslangicSaati}
@@ -440,12 +612,16 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
             onChange={(v) => update({ yerTuru: v })}
           />
           {form.yerTuru === "mesken" ? (
-            <Field label="Daire sayısı" value={form.daireSayisi ?? ""} onChangeText={(t) => update({ daireSayisi: t })} keyboardType="number-pad" error={errors.daireSayisi} />
+            <View onLayout={at("daire")}>
+              <Field label="Daire sayısı" value={form.daireSayisi ?? ""} onChangeText={(t) => update({ daireSayisi: t })} keyboardType="number-pad" error={errors.daireSayisi} />
+            </View>
           ) : null}
-          <Field label="Alan (m²)" value={form.alanM2} onChangeText={(t) => update({ alanM2: t })} keyboardType="decimal-pad" error={errors.alanM2} />
+          <View onLayout={at("alan")}>
+            <Field label="Alan (m²)" value={form.alanM2} onChangeText={(t) => update({ alanM2: t })} keyboardType="decimal-pad" error={errors.alanM2} />
+          </View>
         </Section>
 
-        <Section title="Güvenlik önlemleri, öneri ve uyarılar" error={errors.oneriler}>
+        <Section title="Güvenlik önlemleri, öneri ve uyarılar" error={errors.oneriler} onLayout={at("oneri")}>
           <View style={styles.chipWrap}>
             {oneriMetinleri.map((o) => (
               <Chip key={o} label={o.length > 38 ? `${o.slice(0, 36)}…` : o} selected={form.oneriler.includes(o)} onPress={() => appendOneri(o)} />
@@ -454,15 +630,18 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
           <Field label="Öneri ve uyarılar" value={form.oneriler} onChangeText={(t) => update({ oneriler: t })} multiline />
         </Section>
 
-        <Section title="Uygulayıcı" error={errors.uygulayicilar}>
+        <Section title="Uygulayıcı" error={errors.uygulayicilar} onLayout={at("uygulayici")}>
           <Field label="Uygulayıcı/lar adı, soyadı" value={form.uygulayicilar} onChangeText={(t) => update({ uygulayicilar: t })} />
           {profile ? <Text style={styles.muted}>Ekip sorumlusu: {profile.ekipSorumlusu}</Text> : null}
         </Section>
       </ScrollView>
 
-      <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
-        <Button title="İmzaya geç" onPress={goSign} flex />
-      </View>
+      {/* Klavye açıkken düğme yazılan alanın üstünde durmasın. */}
+      {keyboard ? null : (
+        <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
+          <Button title={missing.length ? `${missing.length} eksik alan · göster` : "İmzaya geç"} size="lg" onPress={goSign} flex />
+        </View>
+      )}
     </View>
   );
 }

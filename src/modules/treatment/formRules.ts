@@ -23,6 +23,29 @@ export type FormErrorField =
 
 export type FormErrors = Partial<Record<FormErrorField, string>>;
 
+/** Formdaki sırasıyla; eksik alan ararken ilk görünen önce gelsin. */
+const FIELD_ORDER: FormErrorField[] = [
+  "musteri",
+  "uygulamaAdresi",
+  "biocides",
+  "uygulamaSekilleri",
+  "digerSekilAciklama",
+  "hedefZararli",
+  "tarih",
+  "bitisTarihi",
+  "baslangicSaati",
+  "bitisSaati",
+  "daireSayisi",
+  "alanM2",
+  "oneriler",
+  "uygulayicilar",
+];
+
+/** Kullanıcının bu ekranda düzelteceği alanlar, yukarıdan aşağıya. */
+export function missingFields(errors: FormErrors): FormErrorField[] {
+  return FIELD_ORDER.filter((field) => errors[field]);
+}
+
 const REQUIRED = "Zorunlu alan";
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

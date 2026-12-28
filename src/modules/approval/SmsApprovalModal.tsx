@@ -22,6 +22,7 @@ import { extractSmsCode } from "./smsCode";
 import { useSmsApproval } from "./useSmsApproval";
 import { useSmsAutoFill } from "./useSmsAutoFill";
 import { SmsConsent } from "../../../modules/sms-consent";
+import { colors } from "../../ui/theme";
 
 type Props = {
   visible: boolean;
@@ -311,7 +312,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   close: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "700",
   },
   summary: {
@@ -353,13 +354,13 @@ const styles = StyleSheet.create({
   },
   pasteButton: {
     borderWidth: 1,
-    borderColor: "#1f6feb",
+    borderColor: colors.primary,
     borderRadius: 12,
     paddingHorizontal: 14,
     justifyContent: "center",
   },
   pasteText: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "700",
   },
   codeInput: {
@@ -375,7 +376,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   link: {
-    color: "#1f6feb",
+    color: colors.primary,
     fontWeight: "700",
     textAlign: "center",
   },
@@ -383,7 +384,7 @@ const styles = StyleSheet.create({
     color: "#b00020",
   },
   primary: {
-    backgroundColor: "#1f6feb",
+    backgroundColor: colors.primary,
     borderRadius: 12,
     paddingVertical: 14,
     alignItems: "center",

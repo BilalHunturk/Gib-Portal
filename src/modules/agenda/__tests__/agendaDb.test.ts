@@ -45,7 +45,7 @@ it("bekleyene gönderme tek seferde geri alınır", async () => {
   const undo = await commit(sendToWaiting((await loadAgenda()).visits[0], await firmA(), "2026-12-23T09:00:00Z"));
   expect(await loadAgenda()).toMatchObject({ visits: [], firms: [{ bekliyor: "2026-12-23T09:00:00Z" }] });
   await undo();
-  expect(await loadAgenda()).toMatchObject({ visits: [{ id: "v" }], firms: [{ bekliyor: null, aylik: true }] });
+  expect(await loadAgenda()).toMatchObject({ visits: [{ id: "v" }], firms: [{ bekliyor: null, siklik: "aylik" }] });
 });
 
 it("ayı hazırla iki kez basılınca kopya yazmaz; geri alınca hepsi kalkar", async () => {
@@ -60,9 +60,9 @@ it("ayı hazırla iki kez basılınca kopya yazmaz; geri alınca hepsi kalkar", 
   expect((await prepareMonth("2027-01")).count).toBe(2);
 });
 
-it("aylık kapalıysa ay hazırlanırken yazılmaz", async () => {
+it("düzenli gidilmeyen firma ay hazırlanırken yazılmaz", async () => {
   await addInvoice();
-  await commit({ prefs: [prefsOf(await firmA(), { aylik: false }, "2026-12-23")] });
+  await commit({ prefs: [prefsOf(await firmA(), { siklik: null }, "2026-12-23")] });
   expect((await prepareMonth("2027-01")).count).toBe(0);
 });
 
@@ -99,11 +99,11 @@ it("elle firma sonradan faturadan gelince ziyaret, ayar, adres ve telefon ona ge
   await addManualFirm({ ad: "Firma A", telefon: "0555", adres: "Cad 1" }, "1");
   await saveAddress({ id: "ek", firmId: "el:1", adres: "Depo", ilce: "", sehir: "", kaynak: "elle", ana: false });
   await commit(addVisit(await firmA(), { tarih: "2026-12-24" }, { id: "v", now: "2026-12-23T08:00:00Z" }));
-  await commit({ prefs: [prefsOf(await firmA(), { aylik: false }, "2026-12-23")] });
+  await commit({ prefs: [prefsOf(await firmA(), { siklik: null }, "2026-12-23")] });
   await addInvoice({ ad: "FİRMA A" });
   const agenda = await loadAgenda();
   expect(agenda.firms).toHaveLength(1);
-  expect(agenda.firms[0]).toMatchObject({ id: ID, aylik: false, telefon: "0555" });
+  expect(agenda.firms[0]).toMatchObject({ id: ID, siklik: null, telefon: "0555" });
   expect(agenda.visits[0].firmId).toBe(ID);
   expect((await getFirm(ID))!.addresses.map((a) => [a.adres, a.ana])).toEqual([["Cad 1", true], ["Depo", false]]);
 });
@@ -167,8 +167,8 @@ describe("elle firma faturalı firmayla birleşince", () => {
     await loadAgenda();
     await undo();
     expect((await loadAgenda()).visits[0]).toMatchObject({ firmId: ID, durum: "planlandi" });
-    await commit({ prefs: [prefsOf({ id: "el:1" }, { aylik: false }, "2026-12-24")] });
-    expect((await firmA()).aylik).toBe(false);
+    await commit({ prefs: [prefsOf({ id: "el:1" }, { siklik: null }, "2026-12-24")] });
+    expect((await firmA()).siklik).toBeNull();
   });
 });
 
@@ -190,9 +190,9 @@ it("ekran tazelenmeden yapılan ikinci işlem ilkini ezmez", async () => {
   await commit(editVisit(stale.visits[0], { tarih: "2027-01-20" }, "2026-12-28"));
   await commit(confirmMonth(stale.visits, "2027-01", "2026-12-28"));
   expect((await loadAgenda()).visits[0]).toMatchObject({ tarih: "2027-01-20", taslak: false });
-  await commit({ prefs: [prefsOf(stale.firms[0], { aylik: false }, "2026-12-28")] });
+  await commit({ prefs: [prefsOf(stale.firms[0], { siklik: null }, "2026-12-28")] });
   await commit({ prefs: [prefsOf(stale.firms[0], { bekliyor: "x" }, "2026-12-28")] });
-  expect(await firmA()).toMatchObject({ aylik: false, bekliyor: "x" });
+  expect(await firmA()).toMatchObject({ siklik: null, bekliyor: "x" });
 });
 
 it("aynı adda iki faturalı firma varsa elle eklenen birleştirilmez", async () => {

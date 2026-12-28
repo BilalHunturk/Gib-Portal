@@ -1,18 +1,19 @@
 import { useFocusEffect } from "@react-navigation/native";
 import React, { useCallback, useState } from "react";
-import { Alert, Switch, Text, View } from "react-native";
+import { Alert, Text, View } from "react-native";
 
 import type { AgendaFirm, FirmPrefs, Visit } from "../../modules/agenda/agenda.types";
 import { prefsOf } from "../../modules/agenda/agendaActions";
 import { commit, loadAgenda } from "../../modules/agenda/agendaDb";
 import { longDayLabel } from "../../modules/agenda/calendar";
+import { SIKLIK } from "../../modules/plan/planRisk";
 import { formatTrDate } from "../../modules/treatment/formHtml";
 import { Button, colors } from "../../ui";
-import { Section, styles } from "../treatment/common";
+import { Chip, Section, styles } from "../treatment/common";
 
 const SHOWN = 6;
 
-/** Firmanın ajandadaki yeri: aylık mı, bekliyor mu, ne zaman gidildi. */
+/** Firmanın ajandadaki yeri: ne sıklıkla gidilir, bekliyor mu, ne zaman gidildi. */
 export function AgendaSection({ firmId }: { firmId: string }) {
   const [data, setData] = useState<{ firm: AgendaFirm; visits: Visit[] } | null>(null);
 
@@ -41,19 +42,16 @@ export function AgendaSection({ firmId }: { firmId: string }) {
 
   return (
     <Section title="Ajanda">
-      <View style={[styles.row, { justifyContent: "space-between" }]}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.text, fontWeight: "700" }}>Her ay gidilir</Text>
-          <Text style={styles.muted}>Ay hazırlanırken bu firma da yazılır.</Text>
-        </View>
-        <Switch
-          value={firm.aylik}
-          onValueChange={(aylik) => save({ aylik })}
-          trackColor={{ true: colors.primary, false: colors.borderStrong }}
-          thumbColor={colors.surface}
-          accessibilityLabel="Her ay gidilir"
-        />
+      <Text style={{ color: colors.text, fontWeight: "700" }}>Ziyaret sıklığı</Text>
+      <View style={styles.chipWrap}>
+        {SIKLIK.map((s) => (
+          <Chip key={s.key} label={s.ad} selected={firm.siklik === s.key} onPress={() => save({ siklik: s.key })} />
+        ))}
+        <Chip label="Düzenli değil" selected={firm.siklik === null} onPress={() => save({ siklik: null })} />
       </View>
+      <Text style={styles.muted}>
+        {firm.siklik ? "Ay hazırlanırken bu sıklıkla yazılır." : "Ay hazırlanırken yazılmaz; günü siz eklersiniz."}
+      </Text>
       <Text style={styles.muted}>{firm.sonGidis ? `Son gidiş: ${formatTrDate(firm.sonGidis)}` : "Henüz gidilmedi."}</Text>
       {visits.slice(0, SHOWN).map((v) => (
         <View key={v.id} style={[styles.row, { justifyContent: "space-between" }]}>

@@ -1,49 +1,66 @@
-import type { SavedBuyer } from "../buyers/buyer.types";
+import type { SavedBuyer, SavedInvoiceLine, SavedInvoiceTemplate } from "../buyers/buyer.types";
+import { trLower } from "../../utils/trText";
 import { customerDisplayName } from "./customer";
 import type { TreatmentForm } from "./treatment.types";
 
 export type InvoicePrefill = {
-  /** Formda VKN'li müşteri yoksa null; alıcı fatura ekranında girilir. */
+  /** Formun müşterisi tanınmıyorsa null; alıcı fatura ekranında girilir. */
   buyer: SavedBuyer | null;
-  line: { malHizmet: string; miktar: string; birimFiyat: string; kdvOrani: string; birim: string };
+  line: SavedInvoiceLine;
+  /** Firmanın son faturası tevkifatlıysa yenisi de öyle açılır. */
+  faturaTipi: string;
   note: string;
 };
 
-/**
- * Formdan fatura taslağı için başlangıç değerleri. KDV tevkifatı firmadan
- * öğrenilene kadar varsayılan %20 KDV, tevkifatsız.
- */
-export function buildInvoicePrefill(form: TreatmentForm, buyer: SavedBuyer | null, lastPrice: string): InvoicePrefill {
+/** Yeni ilaçlama faturasına örnek olabilecek tipler; iade ya da istisna faturasının fiyatı alınmaz. */
+const USABLE_TYPES = ["SATIS", "TEVKIFAT"];
+
+/** Son faturadaki ilaçlama kalemi. Hangisi olduğu belli değilse null: yanlış fiyat gelmesindense boş kalsın. */
+function treatmentLine(last: SavedInvoiceTemplate | null | undefined): SavedInvoiceLine | null {
+  if (!last?.lines?.length) return null;
+  if ((last.paraBirimi || "TRY") !== "TRY" || !USABLE_TYPES.includes(last.faturaTipi || "SATIS")) return null;
+  if (last.lines.length === 1) return last.lines[0];
+  const named = last.lines.filter((line) => trLower(line.malHizmet ?? "").includes("ilaçlama"));
+  return named.length === 1 ? named[0] : null;
+}
+
+/** Formdan fatura taslağı. Fiyat, miktar ve KDV firmanın kendi son faturasından gelir; bilinmiyorsa fiyat boştur. */
+export function buildInvoicePrefill(form: TreatmentForm, buyer: SavedBuyer | null): InvoicePrefill {
+  const last = treatmentLine(buyer?.lastInvoice);
   return {
     buyer,
     line: {
-      malHizmet: "İlaçlama hizmeti",
       miktar: "1",
-      birimFiyat: lastPrice,
+      birimFiyat: "",
       kdvOrani: "20",
       birim: "C62",
+      ...last,
+      malHizmet: "İlaçlama hizmeti",
     },
+    faturaTipi: (last && buyer?.lastInvoice?.faturaTipi) || "SATIS",
     note: `İlaçlama formu no: ${form.formNo ?? ""}`.trim(),
   };
 }
 
 /**
- * Faturanın alıcısı: formda saklanan müşteri (imza anındaki hali). Ortak
- * "buyers" kaydı sonradan başka bir işle değişmiş olabilir; yalnızca formda
- * müşteri ayrıntısı yoksa ona düşülür.
+ * Faturanın alıcısı: formda saklanan müşteri (imza anındaki hali). Kayıtlı
+ * bilgi sonradan değişmiş olabilir; yalnızca formdaki müşterinin vergi
+ * numarası yoksa ona bakılır. Kayıt da yoksa numara fatura ekranında yazılır.
  */
-export function buyerForInvoice(form: TreatmentForm, saved: SavedBuyer | undefined): SavedBuyer | null {
+export function buyerForInvoice(form: TreatmentForm, saved: SavedBuyer | null | undefined): SavedBuyer | null {
   const c = form.customer;
-  if (!c || !c.vknTckn) {
+  if (!c || (!c.vknTckn && saved)) {
     return saved ?? null;
   }
+  const name = customerDisplayName(c);
+  if (!name) return null;
   const corporate = Boolean(c.unvan.trim());
   const now = new Date().toISOString();
   return {
-    ...(saved ?? { id: c.vknTckn, useCount: 1, lastUsedAt: now, createdAt: now, updatedAt: now }),
+    ...(saved ?? { id: c.vknTckn || form.id, useCount: 1, lastUsedAt: now, createdAt: now, updatedAt: now }),
     vknTckn: c.vknTckn,
     type: corporate ? "corporate" : "person",
-    displayName: customerDisplayName(c),
+    displayName: name,
     aliciUnvan: corporate ? c.unvan : "",
     aliciAdi: corporate ? "" : c.adi,
     aliciSoyadi: corporate ? "" : c.soyadi,
@@ -51,5 +68,5 @@ export function buyerForInvoice(form: TreatmentForm, saved: SavedBuyer | undefin
     adres: c.adres,
     mahalleSemtIlce: c.mahalleSemtIlce,
     sehir: c.sehir,
-  } as SavedBuyer;
+  };
 }

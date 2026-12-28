@@ -1,5 +1,5 @@
 import React, { ReactNode, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { LayoutChangeEvent, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { MenuButton } from "../../navigation/MenuButton";
 import { colors, radius, spacing, touchTarget, typography } from "../../ui";
@@ -35,9 +35,19 @@ export function ScreenHeader({
   );
 }
 
-export function Section({ title, children, error }: { title: string; children: ReactNode; error?: string }) {
+export function Section({
+  title,
+  children,
+  error,
+  onLayout,
+}: {
+  title: string;
+  children: ReactNode;
+  error?: string;
+  onLayout?: (event: LayoutChangeEvent) => void;
+}) {
   return (
-    <View style={styles.card}>
+    <View style={styles.card} onLayout={onLayout}>
       <Text style={styles.cardTitle}>{title}</Text>
       {children}
       {error ? <Text style={typography.error}>{error}</Text> : null}
@@ -61,6 +71,7 @@ export function Chip({
       style={[styles.chip, selected && styles.chipSelected]}
       onPress={onPress}
       onLongPress={onLongPress}
+      hitSlop={2}
       accessibilityRole="button"
       accessibilityState={{ selected: Boolean(selected) }}
     >
@@ -117,7 +128,7 @@ export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   content: { padding: spacing.lg, gap: spacing.md, paddingBottom: 120 },
   header: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },
-  back: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
+  back: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
   backText: { fontSize: 28, lineHeight: 30, color: colors.text },
   title: { fontSize: 22, fontWeight: "800", color: colors.text },
   subtitle: typography.hint,
@@ -137,6 +148,8 @@ export const styles = StyleSheet.create({
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
+    minHeight: 44,
+    justifyContent: "center",
     backgroundColor: colors.surface,
   },
   chipSelected: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
@@ -144,7 +157,7 @@ export const styles = StyleSheet.create({
   chipTextSelected: { color: colors.primary },
   input: {
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderStrong,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     minHeight: touchTarget,

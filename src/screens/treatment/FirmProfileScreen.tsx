@@ -20,7 +20,7 @@ import {
 } from "../../modules/treatment/treatmentDb";
 import { EMPTY_PROFILE } from "../../modules/treatment/defaultProfile";
 import type { Biocide, FirmProfile } from "../../modules/treatment/treatment.types";
-import { Button, Field, spacing } from "../../ui";
+import { Button, Field, spacing, useKeyboardInset } from "../../ui";
 import { useConfirmLeave } from "../useConfirmLeave";
 import { useEditedCopy } from "../useEditedCopy";
 import { EditableChipList, ScreenHeader, Section, styles } from "./common";
@@ -62,6 +62,7 @@ type Props = {
 
 export function FirmProfileScreen({ onBack, setup }: Props) {
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardInset();
   const { value: profile, setValue: setProfile, toSave, changed } = useEditedCopy<Settings>(EMPTY_SETTINGS, readSettings);
   const { zararlilar, oneriler } = profile;
   const [biocides, setBiocides] = useState<Biocide[]>([]);
@@ -158,14 +159,14 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
   }
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
+    <View style={[styles.screen, { paddingTop: insets.top + spacing.md, paddingBottom: keyboard }]}>
       {setup ? (
         <ScreenHeader title="Hoş geldiniz" subtitle="Belgelerinizde görünecek firma bilgilerini bir kez yazın" />
       ) : (
         <ScreenHeader title="Firma Ayarları" subtitle="Belgelerde her seferinde aynı kalan bilgiler" onBack={onBack} />
       )}
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={[styles.content, keyboard > 0 && { paddingBottom: spacing.xl }]} keyboardShouldPersistTaps="handled">
         {setup ? (
           <Section title="Bu uygulamayı daha önce kullandınız mı?">
             <Text style={styles.muted}>Google Drive yedeğiniz varsa bilgileriniz ve formlarınız oradan gelir.</Text>
@@ -273,10 +274,12 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
         </Section>
       </ScrollView>
 
-      <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
-        {setup ? <Button title="Sonra" variant="ghost" onPress={setup.onSkip} disabled={saving} /> : null}
-        <Button title="Kaydet" onPress={save} loading={saving || Boolean(picked)} flex />
-      </View>
+      {keyboard ? null : (
+        <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
+          {setup ? <Button title="Sonra" variant="ghost" onPress={setup.onSkip} disabled={saving} /> : null}
+          <Button title="Kaydet" onPress={save} loading={saving || Boolean(picked)} flex />
+        </View>
+      )}
 
       {picked ? (
         <ImageShrinker
@@ -301,9 +304,9 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
 
       <Modal visible={Boolean(editing)} animationType="slide" onRequestClose={() => setEditing(null)}>
         {editing ? (
-          <View style={[styles.screen, { paddingTop: insets.top + spacing.md }]}>
+          <View style={[styles.screen, { paddingTop: insets.top + spacing.md, paddingBottom: keyboard }]}>
             <ScreenHeader title="İlaç bilgileri" menu={false} onBack={() => setEditing(null)} />
-            <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            <ScrollView contentContainerStyle={[styles.content, keyboard > 0 && { paddingBottom: spacing.xl }]} keyboardShouldPersistTaps="handled">
               <Section title="Biyosidal ürün">
                 <Field label="Ticari adı" value={editing.ticariAd} onChangeText={(v) => setEditing({ ...editing, ticariAd: v })} />
                 <View style={styles.row}>
@@ -331,10 +334,12 @@ export function FirmProfileScreen({ onBack, setup }: Props) {
                 />
               </Section>
             </ScrollView>
-            <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
-              <Button title="Vazgeç" variant="ghost" onPress={() => setEditing(null)} />
-              <Button title="Kaydet" onPress={saveEditedBiocide} flex />
-            </View>
+            {keyboard ? null : (
+              <View style={[styles.bottomBar, { bottom: insets.bottom + spacing.lg }]}>
+                <Button title="Vazgeç" variant="ghost" onPress={() => setEditing(null)} />
+                <Button title="Kaydet" onPress={saveEditedBiocide} flex />
+              </View>
+            )}
           </View>
         ) : null}
       </Modal>

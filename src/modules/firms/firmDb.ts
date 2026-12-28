@@ -258,6 +258,11 @@ export async function retryDetails(firmId?: string): Promise<void> {
 
 const ADDRESS_ORDER = `ORDER BY ana DESC, rowid`;
 
+let listed: FirmRecord[] = [];
+
+/** Son okunan listedeki hali; firma sayfası asıl okuma bitene kadar boş durmasın diye. */
+export const listedFirm = (firmId: string): FirmRecord | null => listed.find((r) => r.firm.id === firmId) ?? null;
+
 export async function listFirms(): Promise<FirmRecord[]> {
   const db = getDatabase();
   const firms = (await db.getAllAsync(
@@ -270,7 +275,8 @@ export async function listFirms(): Promise<FirmRecord[]> {
     if (list) list.push(toAddress(row));
     else byFirm.set(row.firmId, [toAddress(row)]);
   }
-  return firms.map((row) => ({ firm: toFirm(row), addresses: byFirm.get(row.id) ?? [] }));
+  listed = firms.map((row) => ({ firm: toFirm(row), addresses: byFirm.get(row.id) ?? [] }));
+  return listed;
 }
 
 /** Arama için yalnız ad ve numaralar; adres ve fatura kalemleri okunmaz. */

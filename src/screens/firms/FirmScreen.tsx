@@ -1,6 +1,6 @@
 import { useFocusEffect } from "@react-navigation/native";
 import * as Crypto from "expo-crypto";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Linking, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -9,7 +9,7 @@ import type { SavedBuyer } from "../../modules/buyers/buyer.types";
 import type { FirmAddress, FirmField } from "../../modules/firms/firm.types";
 import { firmToBuyer } from "../../modules/firms/firmBuyer";
 import { isManualFirm } from "../../modules/agenda/agendaRules";
-import { deleteManualFirm, getFirm, initFirmTables, retryDetails, saveAddress, updateFirm } from "../../modules/firms/firmDb";
+import { deleteManualFirm, getFirm, initFirmTables, listedFirm, retryDetails, saveAddress, updateFirm } from "../../modules/firms/firmDb";
 import { startImport, useImportState } from "../../modules/firms/firmImporter";
 import { FirmDocuments, documentsOf } from "../../modules/firms/firmDocuments";
 import { initOfferTables, listOffers } from "../../modules/offer/offerDb";
@@ -37,7 +37,7 @@ type Props = {
   onOpenOffer: (offerId: string) => void;
 };
 
-type Loaded = NonNullable<Awaited<ReturnType<typeof getFirm>>> & { documents: FirmDocuments };
+type Loaded = NonNullable<Awaited<ReturnType<typeof getFirm>>> & { documents: FirmDocuments; /** Yalnız listedeki bilgi; belgeler okunuyor. */ preview?: true };
 type Editing = { kind: "firm" } | { kind: "address"; address: FirmAddress | null } | null;
 
 const addressText = (a: FirmAddress) => [a.adres, a.ilce, a.sehir].filter(Boolean).join(", ");
@@ -55,6 +55,11 @@ async function loadFirm(firmId: string): Promise<Loaded | null> {
   return { ...found, documents: documentsOf(found.firm, names, { forms: sortForms(forms), plans, offers }) };
 }
 
+function previewFirm(firmId: string): Loaded | null {
+  const known = listedFirm(firmId);
+  return known && { ...known, invoices: [], documents: { forms: [], plans: [], offers: [] }, preview: true };
+}
+
 export function FirmScreen({
   firmId,
   onBack,
@@ -69,7 +74,7 @@ export function FirmScreen({
   const { gib, requireGib } = useGib();
   const insets = useSafeAreaInsets();
   const importing = useImportState().calisiyor;
-  const [data, setData] = useState<Loaded | null>(null);
+  const [data, setData] = useState<Loaded | null>(() => previewFirm(firmId));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const [showAll, setShowAll] = useState(false);
@@ -81,7 +86,13 @@ export function FirmScreen({
   }, [firmId]);
 
   useFocusEffect(load);
-  useEffect(load, [load, importing]);
+  // Aktarım başlayınca ve bitince tazelenir; ilk okumayı odaklanma yapar.
+  const wasImporting = useRef(importing);
+  useEffect(() => {
+    if (wasImporting.current === importing) return;
+    wasImporting.current = importing;
+    load();
+  }, [load, importing]);
 
   if (!data) {
     return (
@@ -274,7 +285,7 @@ export function FirmScreen({
           <Button title="Firmayı sil" variant="danger" onPress={confirmDelete} />
         ) : (
           <Section title={`Faturalar (${firm.faturaSayisi})`}>
-            {invoices.length === 0 ? (
+            {invoices.length === 0 && !data.preview ? (
               <Text style={styles.muted}>Fatura tarihleri bu telefonda yok; Firmalar ekranından yenileyin.</Text>
             ) : null}
             {invoiceRows.map((i) => (
@@ -342,7 +353,7 @@ function DocumentSection<T extends { id: string }>({
       {shown.map((item) => (
         <Pressable
           key={item.id}
-          style={[styles.row, { justifyContent: "space-between", minHeight: 40 }]}
+          style={[styles.row, { justifyContent: "space-between", minHeight: 48 }]}
           onPress={() => onOpen(item)}
           accessibilityRole="button"
         >

@@ -8,6 +8,7 @@ import type { TreatmentForm } from "../treatment/treatment.types";
 import { getSetting, initTreatmentTables, listForms, setSetting } from "../treatment/treatmentDb";
 import type { AgendaFirm, Changes, FirmPrefs, Visit } from "./agenda.types";
 import { addVisit, editVisit, prefsOf } from "./agendaActions";
+import { toDay } from "./calendar";
 import { formFirmFinder, lastVisits, planMonth, toAgendaFirms, visitForForm } from "./agendaRules";
 
 /** Ajanda kayıtları. Her kayıt JSON olarak tutulur; yedekte yenisi kalır (id, json, updatedAt). */
@@ -66,7 +67,7 @@ async function apply({ visits = [], prefs = [] }: Changes): Promise<Undo> {
   }
   for (const patch of prefs) {
     const id = await currentFirmId(patch.id);
-    const old = (await readOne<FirmPrefs>("agenda_firms", id)) ?? { id, aylik: true, bekliyor: null, updatedAt: patch.updatedAt };
+    const old = (await readOne<FirmPrefs>("agenda_firms", id)) ?? { id, bekliyor: null, updatedAt: patch.updatedAt };
     oldPrefs.push(old);
     await write("agenda_firms", { ...old, ...patch, id });
   }
@@ -96,6 +97,8 @@ export type Agenda = {
   /** Kullanıcının sildikleri; ay hazırlanırken yeniden yazılmaz. */
   deleted: Visit[];
   firms: AgendaFirm[];
+  /** Bütün Ek-1 formları; ana sayfa ikinci kez okumasın diye. */
+  forms: TreatmentForm[];
   offDays: number[];
 };
 
@@ -119,7 +122,7 @@ async function read(): Promise<Agenda & { firmOfForm: (form: TreatmentForm) => s
   const infos = records.map((r) => r.firm);
   const firmOfForm = formFirmFinder(infos, aliases);
   const last = lastVisits({ firms: infos, visits, forms, firmOfForm });
-  return { visits, deleted, firms: toAgendaFirms(records, new Map(prefs.map((p) => [p.id, p])), last), offDays, firmOfForm };
+  return { visits, deleted, firms: toAgendaFirms(records, new Map(prefs.map((p) => [p.id, p])), last), forms, offDays, firmOfForm };
 }
 
 export async function loadAgenda(): Promise<Agenda> {
@@ -128,18 +131,12 @@ export async function loadAgenda(): Promise<Agenda> {
   return read();
 }
 
-/** Yalnız ziyaretler; ana sayfa için. */
-export async function loadVisits(): Promise<Visit[]> {
-  await initAgendaTables();
-  return (await readAll<Visit>("agenda_visits")).filter((v) => !v.silindi);
-}
-
 /** Ayın taslaklarını yazar. Sıra içinde yeniden hesaplandığı için iki kez basılınca kopya oluşmaz. */
-export async function prepareMonth(month: string): Promise<{ count: number; firstDay: string | null; undo: Undo }> {
+export async function prepareMonth(month: string, today = toDay(new Date())): Promise<{ count: number; firstDay: string | null; undo: Undo }> {
   await initAgendaTables();
   return inWriteQueue(async () => {
     const agenda = await read();
-    const planned = planMonth({ month, ...agenda });
+    const planned = planMonth({ today, month, ...agenda });
     const at = now();
     const changes = planned.map(({ firm, tarih }) => addVisit(firm, { tarih, taslak: true }, { id: Crypto.randomUUID(), now: at }));
     const undo = await apply({

@@ -2,8 +2,10 @@ import React from "react";
 import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { AgendaFirm, WaitingItem } from "../../modules/agenda/agenda.types";
+import { siklikInfo } from "../../modules/plan/planRisk";
 import { formatTrDate } from "../../modules/treatment/formHtml";
 import { colors, spacing } from "../../ui";
+import { trLower } from "../../utils/trText";
 
 type Props = {
   items: WaitingItem[];
@@ -53,7 +55,7 @@ export function WaitingPanel({ items, open, onToggle, onOpenFirm, onStartDrag, h
                   {firm.ad}
                 </Text>
                 <Text style={styles.meta}>
-                  {[firm.sonGidis ? `son gidiş ${formatTrDate(firm.sonGidis)}` : "hiç gidilmedi", reason === "aylik" ? "her ay" : ""]
+                  {[firm.sonGidis ? `son gidiş ${formatTrDate(firm.sonGidis)}` : "hiç gidilmedi", reason === "siklik" && firm.siklik ? trLower(siklikInfo(firm.siklik).ad) : ""]
                     .filter(Boolean)
                     .join(" · ")}
                 </Text>

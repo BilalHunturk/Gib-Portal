@@ -33,9 +33,9 @@ export function AgendaSettingsScreen({ onBack }: { onBack: () => void }) {
     setBusy(true);
     try {
       const { count, undo } = await prepareMonth(month);
-      if (!count) Alert.alert("Eklenecek firma yok", `Bu ay gidilen her aylık firmanın ${monthName(month)} ayında zaten günü var.`);
+      if (!count) Alert.alert("Eklenecek ziyaret yok", `${monthName(month)} ayında sırası gelen ve günü yazılmamış firma yok.`);
       else {
-        Alert.alert(`${monthName(month)} hazır`, `${count} firma taslak olarak yazıldı. Ajandada ${monthName(month)} ayına geçip bakın, sonra onaylayın.`, [
+        Alert.alert(`${monthName(month)} hazır`, `${count} ziyaret taslak olarak yazıldı. Ajandada ${monthName(month)} ayına geçip bakın, sonra onaylayın.`, [
           { text: "Geri al", onPress: () => void undo().catch(failed) },
           { text: "Tamam" },
         ]);
@@ -61,7 +61,7 @@ export function AgendaSettingsScreen({ onBack }: { onBack: () => void }) {
         </Section>
         <Section title="Gelecek ay">
           <Text style={styles.muted}>
-            Bu ay gidilen aylık firmalar gelecek ayın aynı gününe taslak yazılır. Ayın son haftasında bu düğme ajandada da çıkar.
+            Düzenli gidilen firmalar, seçtiğiniz ziyaret sıklığına göre gelecek aya taslak yazılır. Ayın son haftasında bu düğme ajandada da çıkar.
           </Text>
           <Button title={`${monthAccusative(month)} hazırla`} onPress={prepare} loading={busy} />
         </Section>

@@ -9,13 +9,14 @@ export const colors = {
   surfaceMuted: "#f7f8fa",
 
   border: "#dfe3e8",
-  borderStrong: "#c5ccd6",
+  /** Yazı kutusu kenarı; beyazda 3:1 üstünde. */
+  borderStrong: "#7d8794",
 
   text: "#141a21",
   textMuted: "#5b6672",
-  textSubtle: "#8a949f",
+  textSubtle: "#66707b",
 
-  primary: "#1f6feb",
+  primary: "#1a5fd0",
   primarySoft: "#e8f0fd",
   onPrimary: "#ffffff",
 
@@ -45,12 +46,14 @@ export const radius = {
 } as const;
 
 export const typography = {
-  label: { fontSize: 13, fontWeight: "600" as const, color: colors.textMuted },
-  body: { fontSize: 15, color: colors.text },
+  label: { fontSize: 14, fontWeight: "600" as const, color: colors.textMuted },
+  body: { fontSize: 16, color: colors.text },
   title: { fontSize: 17, fontWeight: "800" as const, color: colors.text },
-  hint: { fontSize: 12, color: colors.textSubtle },
-  error: { fontSize: 12, fontWeight: "600" as const, color: colors.danger },
+  hint: { fontSize: 13, color: colors.textSubtle },
+  error: { fontSize: 13, fontWeight: "600" as const, color: colors.danger },
 } as const;
 
 /** Rahat dokunma hedefi (Android/iOS önerisi ~44–48 px). */
 export const touchTarget = 48;
+/** Sahada en çok basılan düğmeler (imzaya geç, imzala). */
+export const fieldTarget = 56;

@@ -27,4 +27,6 @@ Kaynak: `C:/work/randevu-defteri/docs/superpowers/specs/2026-12-21-ziyaret-planl
 - Listede olmayan ad düz kayıt olur; "Firmalara da ekle" seçilirse firma açılır.
 - Silinen ziyaret işaretlenir; yedekten geri gelmesin diye satır kalır.
 
-**Kapsam dışı:** saat çizelgesi, Excel'den alma, aylık dışı aralık, bildirim, rota, birden çok kullanıcı.
+**Değişiklik (2026-12-28):** "Her ay" anahtarının yerini ziyaret sıklığı aldı (haftada bir, 15 günde bir, ayda bir, 2 ayda bir, 3 ayda bir, düzenli değil). Eski kayıttaki açık anahtar ayda bir, kapalı anahtar düzenli değil sayılır. Bekleyene düşme sınırı artık son gidişten değil, sıranın geldiği günden iki ay.
+
+**Kapsam dışı:** saat çizelgesi, Excel'den alma, bildirim, rota, birden çok kullanıcı.

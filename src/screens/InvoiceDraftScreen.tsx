@@ -57,8 +57,8 @@ type Props = {
   onDraftChanged?: (doc: GibDocument) => void;
   /** Belgesi bulunamayan bir taslak oluşmuş olabilir; liste GİB'den yenilenmeli. */
   onListOutdated?: () => void;
-  /** Taslak GİB'de oluşunca bir kez çağrılır (ilk kalemin birim fiyatıyla). */
-  onDraftCreated?: (doc: GibDocument, birimFiyat: string) => void;
+  /** Taslak GİB'de oluşunca bir kez çağrılır. */
+  onDraftCreated?: (doc: GibDocument) => void;
   /** Nota eklenen banka bilgilerini düzenleme ekranını açar. */
   onEditBankInfo: () => void;
 };
@@ -189,7 +189,7 @@ export function InvoiceDraftScreen({
   useEffect(() => {
     if (!edit && createdDocument?.ettn && reportedEttn.current !== createdDocument.ettn) {
       reportedEttn.current = createdDocument.ettn;
-      onDraftCreated?.(createdDocument, form.lines[0]?.birimFiyat ?? "");
+      onDraftCreated?.(createdDocument);
     }
     // Taslak her oluştuğunda bir kez bildirilir.
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -29,12 +29,15 @@ function buyer(extra: Partial<SavedBuyer> = {}): SavedBuyer {
 }
 
 describe("buildInvoicePrefill", () => {
-  it("uses the fixed ilaçlama line defaults and the last price", () => {
-    const p = buildInvoicePrefill(form, buyer(), "1.500,00");
+  const line = (over: object = {}) => ({ malHizmet: "Aylık ilaçlama", miktar: "1", birim: "C62", birimFiyat: "1500", kdvOrani: "20", ...over });
+  const withLast = (lines: object[], over: object = {}) => buildInvoicePrefill(form, buyer({ lastInvoice: { lines, ...over } as any }));
+
+  it("uses the fixed ilaçlama line defaults; the price stays empty when unknown", () => {
+    const p = buildInvoicePrefill(form, buyer());
     expect(p.line).toEqual({
       malHizmet: "İlaçlama hizmeti",
       miktar: "1",
-      birimFiyat: "1.500,00",
+      birimFiyat: "",
       kdvOrani: "20",
       birim: "C62",
     });
@@ -42,8 +45,26 @@ describe("buildInvoicePrefill", () => {
     expect(p.buyer?.aliciUnvan).toBe("ABC LTD");
   });
 
+  it("takes price, quantity and tax from the firm's own last invoice", () => {
+    const p = withLast([line({ miktar: "2", kdvOrani: "10", vergiCesidi: "9015" })], { faturaTipi: "TEVKIFAT" });
+    expect(p.line).toMatchObject({ malHizmet: "İlaçlama hizmeti", miktar: "2", birimFiyat: "1500", kdvOrani: "10", vergiCesidi: "9015" });
+    expect(p.faturaTipi).toBe("TEVKIFAT");
+  });
+
+  it("picks the ilaçlama line among several; leaves the price empty when unsure", () => {
+    const device = line({ malHizmet: "Sinek cihazı", birimFiyat: "9000" });
+    expect(withLast([device, line({ malHizmet: "İLAÇLAMA" })]).line.birimFiyat).toBe("1500");
+    expect(withLast([device, device]).line.birimFiyat).toBe("");
+    expect(withLast([line(), line({ birimFiyat: "700" })]).line.birimFiyat).toBe("");
+  });
+
+  it("ignores return and foreign currency invoices", () => {
+    expect(withLast([line()], { faturaTipi: "IADE" })).toMatchObject({ line: { birimFiyat: "" }, faturaTipi: "SATIS" });
+    expect(withLast([line()], { paraBirimi: "USD" }).line.birimFiyat).toBe("");
+  });
+
   it("keeps a person buyer's name fields", () => {
-    const p = buildInvoicePrefill(form, buyer({ type: "person", aliciUnvan: "", aliciAdi: "Ayşe", aliciSoyadi: "Kaya" }), "");
+    const p = buildInvoicePrefill(form, buyer({ type: "person", aliciUnvan: "", aliciAdi: "Ayşe", aliciSoyadi: "Kaya" }));
     expect(p.buyer).toMatchObject({ type: "person", aliciAdi: "Ayşe", aliciSoyadi: "Kaya" });
     expect(p.line.birimFiyat).toBe("");
   });
@@ -84,5 +105,14 @@ describe("buyerForInvoice", () => {
   it("falls back to the saved buyer when the form has no customer details", () => {
     expect(buyerForInvoice(form, buyer())).toMatchObject({ aliciUnvan: "ABC LTD" });
     expect(buyerForInvoice(form, undefined)).toBeNull();
+  });
+
+  it("carries name and address of a customer without a tax number", () => {
+    const f = {
+      ...form,
+      customer: { vknTckn: "", unvan: "Bakkal", adi: "", soyadi: "", vergiDairesi: "", adres: "Cad 1", mahalleSemtIlce: "", sehir: "" },
+    } as TreatmentForm;
+    expect(buyerForInvoice(f, null)).toMatchObject({ vknTckn: "", aliciUnvan: "Bakkal", adres: "Cad 1" });
+    expect(buyerForInvoice(f, buyer())).toMatchObject({ vknTckn: "1234567890" });
   });
 });

@@ -1,11 +1,20 @@
 import type { Firm, FirmRecord } from "../firms/firm.types";
 import { firmIdOf, fold } from "../firms/firmRules";
+import type { Siklik } from "../plan/plan.types";
 import type { TreatmentForm } from "../treatment/treatment.types";
 import type { AgendaFirm, FirmPrefs, MonthAction, Visit, WaitingItem } from "./agenda.types";
-import { addDays, addMonths, daysInMonth, monthOf, nearestWorkDay, sameDayInMonth } from "./calendar";
+import { addDays, addMonths, daysInMonth, monthOf, nearestWorkDay, sameDayInMonth, weekOf } from "./calendar";
 
-/** Son gidişi bundan eski firma kendiliğinden bekleyenlere düşmez; bırakılmış müşteriler listeyi doldurmasın. */
-const WAITING_MONTHS = 3;
+/** Sırası bu kadar aydan çok geçmiş firma kendiliğinden bekleyenlere düşmez; bırakılmış müşteriler listeyi doldurmasın. */
+const OVERDUE_MONTHS = 2;
+/** İki gidiş arası; ay ya da gün olarak. */
+const STEPS: Record<Siklik, { ay: number } | { gun: number }> = {
+  haftalik: { gun: 7 },
+  "15gun": { gun: 15 },
+  aylik: { ay: 1 },
+  "2ay": { ay: 2 },
+  "3ay": { ay: 3 },
+};
 /** Yapılmadan geçen ziyaret bu kadar gün hatırlatılır. */
 const LEFTOVER_DAYS = 30;
 /** "Ayı hazırla" ayın son günlerinde görünür. */
@@ -70,6 +79,18 @@ export function lastVisits(input: {
   );
 }
 
+/** Seçilmemişse aylık; eski kayıtta yalnız "her ay gidilir mi" bilgisi vardır. */
+export function siklikOf(prefs: FirmPrefs | undefined): Siklik | null {
+  if (prefs?.siklik !== undefined) return prefs.siklik;
+  return prefs?.aylik === false ? null : "aylik";
+}
+
+/** Verilen gidişten sonraki sıra. */
+export function nextVisit(from: string, siklik: Siklik): string {
+  const step = STEPS[siklik];
+  return "gun" in step ? addDays(from, step.gun) : sameDayInMonth(from, addMonths(monthOf(from), step.ay));
+}
+
 export function toAgendaFirms(
   records: FirmRecord[],
   prefs: ReadonlyMap<string, FirmPrefs>,
@@ -80,7 +101,7 @@ export function toAgendaFirms(
     ad: firm.ad,
     telefon: firm.telefon,
     adres: addresses[0] ? [addresses[0].adres, addresses[0].ilce, addresses[0].sehir].filter(Boolean).join(", ") : "",
-    aylik: prefs.get(firm.id)?.aylik ?? true,
+    siklik: siklikOf(prefs.get(firm.id)),
     bekliyor: prefs.get(firm.id)?.bekliyor ?? null,
     sonGidis: last.get(firm.id) ?? null,
   }));
@@ -101,28 +122,56 @@ export function leftovers(visits: Visit[], today: string): Visit[] {
 }
 
 /**
- * "Ayı hazırla": son gidişi bir önceki ayda olan aylık firmalar, o ayda kaydı
- * yoksa, ayın aynı gününe. Yeniden çalıştırılınca yalnız eksikler çıkar;
- * elle bekletilen ya da o aydan silinen firma geri yazılmaz.
+ * "Ayı hazırla": düzenli gidilen firmaların o aya düşen günleri. Son gidişten,
+ * varsa ondan sonraki planlı ziyaretten sayılır. O aya yazılmış ya da o aydan
+ * silinmiş kayıt da sayıldığı için yeniden çalıştırılınca yalnız eksikler çıkar.
+ * Elle bekletilen ve sırası çoktan geçmiş firma yazılmaz.
  */
-export function planMonth(input: { month: string; firms: AgendaFirm[]; visits: Visit[]; deleted?: Visit[]; offDays: readonly number[] }) {
-  const { month, firms, visits, deleted = [], offDays } = input;
+export function planMonth(input: {
+  today: string;
+  month: string;
+  firms: AgendaFirm[];
+  visits: Visit[];
+  deleted?: Visit[];
+  offDays: readonly number[];
+}): { firm: AgendaFirm; tarih: string }[] {
+  const { today, month, firms, visits, deleted = [], offDays } = input;
+  const known = new Map<string, string | null>();
+  const count = (v: Visit) => {
+    if (v.firmId) known.set(v.firmId, later(known.get(v.firmId) ?? null, v.tarih));
+  };
+  visits.filter((v) => alive(v) && (monthOf(v.tarih) === month || (v.tarih >= today && monthOf(v.tarih) < month))).forEach(count);
+  deleted.filter((v) => !v.geriAlindi && monthOf(v.tarih) === month).forEach(count);
+
   const previous = addMonths(month, -1);
-  const kept = [...visits.filter(alive), ...deleted.filter((v) => !v.geriAlindi)];
-  const busy = new Set(kept.filter((v) => monthOf(v.tarih) === month).map((v) => v.firmId));
-  return firms
-    .filter((f) => f.aylik && !f.bekliyor && f.sonGidis && monthOf(f.sonGidis) === previous && !busy.has(f.id))
-    .map((firm) => ({ firm, tarih: nearestWorkDay(sameDayInMonth(firm.sonGidis!, month), offDays) }));
+  return firms.flatMap((firm) => {
+    const last = later(firm.sonGidis, known.get(firm.id) ?? null);
+    if (!firm.siklik || firm.bekliyor || !last) return [];
+    const out: { firm: AgendaFirm; tarih: string }[] = [];
+    let due = nextVisit(last, firm.siklik);
+    // Geçen ay gidilmiş haftalık/15 günlük firmanın kaçan sırası atlanır, sonrakiler yazılır.
+    while (monthOf(due) < month && monthOf(last) === previous) due = nextVisit(due, firm.siklik);
+    for (; monthOf(due) === month; due = nextVisit(due, firm.siklik)) {
+      out.push({ firm, tarih: nearestWorkDay(due, offDays) });
+    }
+    return out;
+  });
 }
 
 /**
- * Bekleyenler: elle bekletilenler ve bu ay günü olmayan aylık firmalar. En
- * eski gidiş üstte, hiç gidilmemiş olan en başta.
+ * Bekleyenler: elle bekletilenler ve sırası gelmiş ama günü olmayan firmalar.
+ * Aylık ve daha seyrek gidilen, sırasının geldiği ayın başında; daha sık
+ * gidilen o haftanın başında düşer. En eski gidiş üstte, hiç gidilmemiş olan en başta.
  */
 export function waitingList(input: { today: string; firms: AgendaFirm[]; visits: Visit[] }): WaitingItem[] {
   const { today, firms, visits } = input;
-  const monthStart = `${monthOf(today)}-01`;
-  const oldest = `${addMonths(monthOf(today), -WAITING_MONTHS)}-01`;
+  const oldest = addMonths(monthOf(today), -OVERDUE_MONTHS);
+  const weekEnd = weekOf(today)[6];
+  const isDue = (last: string, siklik: Siklik) => {
+    const due = nextVisit(last, siklik);
+    if (monthOf(due) < oldest) return false;
+    return "gun" in STEPS[siklik] ? due <= weekEnd : monthOf(due) <= monthOf(today);
+  };
   const missed = new Set(leftovers(visits, today).map((v) => v.id));
   const planned = new Set(
     visits
@@ -132,8 +181,8 @@ export function waitingList(input: { today: string; firms: AgendaFirm[]; visits:
   const out: WaitingItem[] = [];
   for (const firm of firms) {
     if (firm.bekliyor) out.push({ firm, reason: "elle" });
-    else if (firm.aylik && firm.sonGidis && firm.sonGidis < monthStart && firm.sonGidis >= oldest && !planned.has(firm.id)) {
-      out.push({ firm, reason: "aylik" });
+    else if (firm.siklik && firm.sonGidis && !planned.has(firm.id) && isDue(firm.sonGidis, firm.siklik)) {
+      out.push({ firm, reason: "siklik" });
     }
   }
   const key = ({ firm }: WaitingItem) => `${firm.sonGidis ?? ""} ${fold(firm.ad)}`;
@@ -149,7 +198,8 @@ export function monthAction(input: {
   deleted?: Visit[];
   offDays: readonly number[];
 }): MonthAction {
-  const { today, selected, ...rest } = input;
+  const { selected, ...rest } = input;
+  const { today } = rest;
   const drafts = rest.visits.filter((v) => alive(v) && v.taslak && monthOf(v.tarih) === monthOf(selected)).length;
   if (drafts) return { kind: "onayla", month: monthOf(selected), count: drafts };
   const current = monthOf(today);

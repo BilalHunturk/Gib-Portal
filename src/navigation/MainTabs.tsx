@@ -7,7 +7,7 @@ import type { GibDocument } from "../models/gibDocument";
 import type { Visit } from "../modules/agenda/agenda.types";
 import type { InvoicePrefill } from "../modules/treatment/invoicePrefill";
 import { InvoiceListScreen } from "../screens/InvoiceListScreen";
-import { AgendaScreen } from "../screens/agenda/AgendaScreen";
+import { AgendaScreen, AgendaTarget } from "../screens/agenda/AgendaScreen";
 import { DocumentsScreen, DocumentsTarget } from "../screens/documents/DocumentsScreen";
 import { FirmListScreen } from "../screens/firms/FirmListScreen";
 import { HomeScreen } from "../screens/home/HomeScreen";
@@ -19,7 +19,7 @@ import { TabIcon } from "./TabIcon";
 
 export type TabParamList = {
   Home: undefined;
-  Agenda: undefined;
+  Agenda: { target: AgendaTarget } | undefined;
   Firms: undefined;
   Documents: { target: DocumentsTarget } | undefined;
   Invoices: undefined;
@@ -56,6 +56,8 @@ export function MainTabs({ changedDocument, listVersion, onCutInvoice, onOpenVis
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: { fontSize: 12, fontWeight: "700" },
+        // Beş sekme dar ekrana sığsın; büyük yazıda adlar kesiliyordu.
+        tabBarAllowFontScaling: false,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
       }}
       // Bir sekme hata verirse diğerleri çalışmaya devam eder.
@@ -74,7 +76,8 @@ export function MainTabs({ changedDocument, listVersion, onCutInvoice, onOpenVis
             onOpenPlan={openPlan}
             onOpenOffer={openOffer}
             onOpenProfile={() => navigation.navigate("FirmProfile")}
-            onOpenAgenda={() => tabs.navigate("Agenda")}
+            onOpenAgenda={(waiting) => tabs.navigate("Agenda", { target: { waiting, key: Date.now() } })}
+            onOpenVisit={(visitId) => tabs.navigate("Agenda", { target: { waiting: false, visitId, key: Date.now() } })}
           />
         )}
       </Tab.Screen>
@@ -82,8 +85,9 @@ export function MainTabs({ changedDocument, listVersion, onCutInvoice, onOpenVis
         name="Agenda"
         options={{ title: "Ajanda", tabBarIcon: ({ color }) => <TabIcon name="agenda" color={color} /> }}
       >
-        {() => (
+        {({ route }) => (
           <AgendaScreen
+            target={route.params?.target}
             onOpenFirm={(firmId) => navigation.navigate("Firm", { firmId })}
             onOpenForm={onOpenVisitForm}
           />

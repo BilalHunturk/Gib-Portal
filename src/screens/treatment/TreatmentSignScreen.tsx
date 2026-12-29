@@ -146,8 +146,12 @@ export function TreatmentSignScreen({ formId, onEdit, onCutInvoice, onDone }: Pr
             <Button title="PDF'i aç" variant="ghost" onPress={() => form.pdfPath && openPdfFile(form.pdfPath)} disabled={!form.pdfPath} />
             <Button title="Formu paylaş (WhatsApp…)" onPress={share} disabled={!form.pdfPath} />
             {form.invoiceEttn ? (
-              <Text style={styles.muted}>Fatura kesildi: {form.invoiceBelgeNo || form.invoiceEttn}</Text>
-            ) : cancelled ? null : (
+              <Text style={styles.muted}>
+                {form.invoiceCancelling ? "Faturası için iptal talebi gönderildi: " : "Fatura kesildi: "}
+                {form.invoiceBelgeNo || form.invoiceEttn}
+              </Text>
+            ) : null}
+            {cancelled || (form.invoiceEttn && !form.invoiceCancelling) ? null : (
               <Button title="Fatura kes" variant="success" onPress={() => onCutInvoice(form.id)} />
             )}
           </Section>

@@ -29,7 +29,7 @@ export function useOpenDraftEdit(gib: GibService, onEdit?: (target: DraftEditTar
       } else if (!canEditDetail(detail)) {
         Alert.alert(
           "Portaldan Düzenleyin",
-          "Bu taslakta uygulamanın desteklemediği bilgiler var (ör. ek vergi ya da özel iskonto). Kaybolmasınlar diye bu faturayı e-Arşiv Portal'dan düzenleyin."
+          "Bu taslakta uygulamanın desteklemediği bilgiler var (ör. tevkifat, döviz, ek vergi ya da özel iskonto). Kaybolmasınlar diye bu faturayı e-Arşiv Portal'dan düzenleyin."
         );
       } else {
         onEdit({ document, detail });

@@ -84,6 +84,8 @@ export type TreatmentForm = {
 
   invoiceEttn?: string;
   invoiceBelgeNo?: string;
+  /** Bağlı fatura için iptal talebi gönderildi; istenirse yeni fatura kesilebilir. */
+  invoiceCancelling?: boolean;
   pdfPath?: string;
 
   /** Ajandadaki karttan açıldıysa o ziyaret; imzalanınca "yapıldı" olur. */

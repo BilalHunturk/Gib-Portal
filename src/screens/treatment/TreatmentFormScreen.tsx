@@ -15,6 +15,7 @@ import {
   renameCustomer,
   validateForDraft,
   withStartDate,
+  isRealDate,
 } from "../../modules/treatment/formRules";
 import {
   EMPTY_WORK,
@@ -564,7 +565,7 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
                 setTarihText(t);
                 const tarih = trToIso(t);
                 const patch = withStartDate(form, tarih, lastValidStart.current);
-                if (/^\d{4}-\d{2}-\d{2}$/.test(tarih)) lastValidStart.current = tarih;
+                if (isRealDate(tarih)) lastValidStart.current = tarih;
                 if (patch.bitisTarihi !== undefined && patch.bitisTarihi !== form.bitisTarihi) {
                   setBitisTarihiText(isoToTr(patch.bitisTarihi));
                 }

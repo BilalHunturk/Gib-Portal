@@ -17,7 +17,7 @@ export function AdvancedFieldsCard({ form }: Props) {
       >
         <View>
           <Text style={styles.cardTitle}>Gelişmiş Alanlar</Text>
-          <Text style={styles.advancedSubtitle}>Fatura tipi, döviz, sipariş ve irsaliye bilgileri</Text>
+          <Text style={styles.advancedSubtitle}>Fatura tipi, sipariş ve irsaliye bilgileri</Text>
         </View>
 
         <Text style={styles.advancedToggle}>{form.showAdvancedFields ? "Kapat" : "Aç"}</Text>
@@ -55,42 +55,11 @@ export function AdvancedFieldsCard({ form }: Props) {
                 İade
               </Text>
             </Pressable>
-
-            <Pressable
-              style={[
-                styles.quickOption,
-                form.faturaTipi === "TEVKIFAT" && styles.quickOptionActive,
-              ]}
-              onPress={() => form.setFaturaTipi("TEVKIFAT")}
-            >
-              <Text
-                style={[
-                  styles.quickOptionText,
-                  form.faturaTipi === "TEVKIFAT" && styles.quickOptionTextActive,
-                ]}
-              >
-                Tevkifat
-              </Text>
-            </Pressable>
           </View>
 
-          <View style={styles.lineInputRow}>
-            <TextInput
-              style={[styles.input, styles.lineInput]}
-              placeholder="Para Birimi"
-              value={form.paraBirimi}
-              onChangeText={form.setParaBirimi}
-              autoCapitalize="characters"
-            />
-
-            <TextInput
-              style={[styles.input, styles.lineInput]}
-              placeholder="Döviz Kuru"
-              value={form.dovzTLkur}
-              onChangeText={form.setDovzTLkur}
-              keyboardType="decimal-pad"
-            />
-          </View>
+          <Text style={styles.advancedSubtitle}>
+            Tevkifatlı veya dövizli faturayı e-Arşiv Portal'dan kesin.
+          </Text>
 
           <Text style={styles.sectionLabel}>Sipariş Bilgileri</Text>
 

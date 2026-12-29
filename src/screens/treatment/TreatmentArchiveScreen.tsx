@@ -31,6 +31,7 @@ type Props = {
 export function statusBadge(form: TreatmentForm) {
   if (form.status === "draft") return <Badge label="Taslak" tone="warning" />;
   if (form.status === "cancelled") return <Badge label="İptal edildi" tone="danger" />;
+  if (form.invoiceEttn && form.invoiceCancelling) return <Badge label="İmzalı · Faturası iptalde" tone="warning" />;
   return <Badge label={form.invoiceEttn ? "İmzalı · Faturalı" : "İmzalı"} tone="success" />;
 }
 
@@ -178,7 +179,7 @@ export function TreatmentArchiveScreen({ filter, onFilterChange, onNewForm, onEd
               disabled={busy}
               flex
             />
-            {item.invoiceEttn ? null : (
+            {item.invoiceEttn && !item.invoiceCancelling ? null : (
               <Button title="Fatura kes" size="sm" variant="successOutline" onPress={() => onCutInvoice(item.id)} disabled={busy} flex />
             )}
           </View>

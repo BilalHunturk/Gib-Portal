@@ -110,6 +110,15 @@ describe("validateForSigning", () => {
     ).toEqual({});
   });
 
+  it.each(["2026-99-99", "2026-02-31", "2027-02-29", "0026-11-20", "25.11.202"])("refuses a day that does not exist: %s", (day) => {
+    expect(validateForSigning(validForm({ tarih: day }), profile())).toHaveProperty("tarih");
+    expect(validateForSigning(validForm({ bitisTarihi: day }), profile())).toHaveProperty("bitisTarihi");
+  });
+
+  it("accepts 29 February in a leap year", () => {
+    expect(validateForSigning(validForm({ tarih: "2028-02-29", bitisTarihi: "2028-02-29" }), profile())).toEqual({});
+  });
+
   it("requires the core Ek-1 fields", () => {
     const errors = validateForSigning(
       validForm({ musteriAdi: "", uygulamaAdresi: "", hedefZararli: "", alanM2: "", oneriler: "", uygulayicilar: "" }),
@@ -217,6 +226,12 @@ describe("draftFromForm", () => {
     expect(d.firmSnapshot).toBeUndefined();
   });
 
+  it("a pending invoice cancellation follows the correction, not the copy", () => {
+    const waiting = { ...old, invoiceCancelling: true };
+    expect(draftFromForm(waiting, "f2", now, "correction").invoiceCancelling).toBe(true);
+    expect(draftFromForm(waiting, "f3", now, "copy").invoiceCancelling).toBeUndefined();
+  });
+
   it("copy is a new job: today's date, no invoice, not a replacement", () => {
     const later = new Date(2026, 11, 21, 9, 5);
     const d = draftFromForm(old, "f3", later, "copy");
@@ -273,6 +288,7 @@ describe("withStartDate", () => {
   it("leaves the end date alone while the start is still being typed", () => {
     const f = validForm({ tarih: "2026-11-20", bitisTarihi: "2026-11-20" });
     expect(withStartDate(f, "25.11")).toEqual({ tarih: "25.11" });
+    expect(withStartDate(f, "2026-99-99")).toEqual({ tarih: "2026-99-99" });
   });
 
   it("compares with the last valid start after the field was retyped", () => {

@@ -1,5 +1,6 @@
 import type { SavedBuyer, SavedInvoiceLine, SavedInvoiceTemplate } from "../buyers/buyer.types";
 import { trLower } from "../../utils/trText";
+import { isForeignCurrency, unsupportedParts, unsupportedWarning } from "../buyers/repeatTemplate";
 import { customerDisplayName } from "./customer";
 import type { TreatmentForm } from "./treatment.types";
 
@@ -7,9 +8,9 @@ export type InvoicePrefill = {
   /** Formun müşterisi tanınmıyorsa null; alıcı fatura ekranında girilir. */
   buyer: SavedBuyer | null;
   line: SavedInvoiceLine;
-  /** Firmanın son faturası tevkifatlıysa yenisi de öyle açılır. */
-  faturaTipi: string;
   note: string;
+  /** Firmanın son faturasında uygulamanın hesaplamadığı bir şey (tevkifat, döviz, ek vergi) varsa. */
+  warning?: string;
 };
 
 /** Yeni ilaçlama faturasına örnek olabilecek tipler; iade ya da istisna faturasının fiyatı alınmaz. */
@@ -18,7 +19,7 @@ const USABLE_TYPES = ["SATIS", "TEVKIFAT"];
 /** Son faturadaki ilaçlama kalemi. Hangisi olduğu belli değilse null: yanlış fiyat gelmesindense boş kalsın. */
 function treatmentLine(last: SavedInvoiceTemplate | null | undefined): SavedInvoiceLine | null {
   if (!last?.lines?.length) return null;
-  if ((last.paraBirimi || "TRY") !== "TRY" || !USABLE_TYPES.includes(last.faturaTipi || "SATIS")) return null;
+  if (isForeignCurrency(last.paraBirimi) || !USABLE_TYPES.includes(last.faturaTipi || "SATIS")) return null;
   if (last.lines.length === 1) return last.lines[0];
   const named = last.lines.filter((line) => trLower(line.malHizmet ?? "").includes("ilaçlama"));
   return named.length === 1 ? named[0] : null;
@@ -27,6 +28,7 @@ function treatmentLine(last: SavedInvoiceTemplate | null | undefined): SavedInvo
 /** Formdan fatura taslağı. Fiyat, miktar ve KDV firmanın kendi son faturasından gelir; bilinmiyorsa fiyat boştur. */
 export function buildInvoicePrefill(form: TreatmentForm, buyer: SavedBuyer | null): InvoicePrefill {
   const last = treatmentLine(buyer?.lastInvoice);
+  const warning = buyer?.lastInvoice ? unsupportedWarning(unsupportedParts(buyer.lastInvoice)) : "";
   return {
     buyer,
     line: {
@@ -35,10 +37,11 @@ export function buildInvoicePrefill(form: TreatmentForm, buyer: SavedBuyer | nul
       kdvOrani: "20",
       birim: "C62",
       ...last,
+      ...(last?.vergiCesidi ? { vergiCesidi: "" } : {}),
       malHizmet: "İlaçlama hizmeti",
     },
-    faturaTipi: (last && buyer?.lastInvoice?.faturaTipi) || "SATIS",
     note: `İlaçlama formu no: ${form.formNo ?? ""}`.trim(),
+    ...(warning ? { warning } : {}),
   };
 }
 

@@ -26,6 +26,21 @@ export class GibDocumentService {
     startDate: string,
     endDate: string
   ): Promise<GibDocument[]> {
+    return (await this.queryDocuments(startDate, endDate)) ?? [];
+  }
+
+  /** Belgenin listedeki güncel hali; listede yoksa null. Liste okunamadıysa hata fırlatır. */
+  async findDocument(ettn: string, date: string): Promise<GibDocument | null> {
+    const documents = await this.queryDocuments(date, date);
+    if (!documents) throw new Error("GİB belge listesi okunamadı.");
+    return documents.find((doc) => doc.ettn === ettn) ?? null;
+  }
+
+  /** GİB liste yerine başka bir şey döndürdüyse null. */
+  private async queryDocuments(
+    startDate: string,
+    endDate: string
+  ): Promise<GibDocument[] | null> {
     const result = await this.client.dispatch(
       "EARSIV_PORTAL_TASLAKLARI_GETIR",
       "RG_TASLAKLAR",
@@ -36,13 +51,13 @@ export class GibDocumentService {
       }
     );
 
-    const rows: any[] = Array.isArray(result?.data) ? result.data : [];
+    if (!Array.isArray(result?.data)) return null;
 
-    return rows
+    const documents = (result.data as any[])
       .map(parseGibDocument)
-      .filter((doc: GibDocument) => {
-        return Boolean(doc.ettn || doc.belgeNo);
-      });
+      .filter((doc: GibDocument) => Boolean(doc.ettn || doc.belgeNo));
+    // Satır var ama hiçbiri belge değilse gelen şey liste değildir.
+    return documents.length === 0 && result.data.length > 0 ? null : documents;
   }
 
   /**

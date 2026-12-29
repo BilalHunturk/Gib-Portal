@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 
-import { getGibTaxTypeLabel } from "../../../constants/gibTaxTypes";
 import { getGibUnitLabel } from "../../../constants/gibUnits";
 import { Disclosure, Field, SegmentedControl } from "../../../ui";
 import { parseTrNumber } from "../../../utils/money";
@@ -34,7 +33,6 @@ export function LineItemsCard({ form, loading }: Props) {
     form.lines.length > 0 ? [form.lines[0].id] : []
   );
   const [openDiscounts, setOpenDiscounts] = useState<string[]>([]);
-  const [openTaxes, setOpenTaxes] = useState<string[]>([]);
   const previousLineCountRef = useRef(form.lines.length);
   const errors = form.fieldErrors;
 
@@ -76,7 +74,6 @@ export function LineItemsCard({ form, loading }: Props) {
         const discountRate = parseTrNumber(line.iskontoOrani) ?? 0;
         const discountSummary =
           discountRate > 0 ? `%${line.iskontoOrani} ${trLower(line.iskontoArttm)}` : "Yok";
-        const hasOtherTax = Boolean(line.vergiCesidi && line.vergiCesidi.trim());
 
         return (
           <View key={line.id} style={[styles.lineCard, hasError && styles.lineCardError]}>
@@ -203,22 +200,6 @@ export function LineItemsCard({ form, loading }: Props) {
                     }
                     editable={!loading}
                   />
-                </Disclosure>
-
-                <Disclosure
-                  title="Diğer vergi"
-                  summary={hasOtherTax ? getGibTaxTypeLabel(line.vergiCesidi) : "Yok"}
-                  open={openTaxes.includes(line.id)}
-                  onToggle={() => toggle(openTaxes, setOpenTaxes, line.id)}
-                >
-                  <Pressable
-                    style={styles.selectButton}
-                    onPress={() => form.setTaxPickerLineId(line.id)}
-                    disabled={loading}
-                  >
-                    <Text style={styles.selectLabel}>Vergi çeşidi</Text>
-                    <Text style={styles.selectValue}>{getGibTaxTypeLabel(line.vergiCesidi)}</Text>
-                  </Pressable>
                 </Disclosure>
 
                 <View style={styles.lineSummary}>

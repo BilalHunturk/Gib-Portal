@@ -1,12 +1,13 @@
 import {
   GibDocument,
   isApprovedStatus,
+  isCancelRequestedStatus,
   isCancelledOrDeletedStatus,
 } from "../../models/gibDocument";
 import { GibClient } from "./gibClient";
-import { GibApiError } from "./gibErrors";
+import { readCancelReply, readDeleteReply } from "./cancelReply";
+import { GibApiError, GibConnectionError } from "./gibErrors";
 import { toSignPayload } from "./gibSignService";
-import { trLower } from "../../utils/trText";
 
 export type CancelActionResult = {
   mode: "draft_deleted" | "cancellation_requested";
@@ -30,6 +31,14 @@ function extractResponseText(result: any): string {
   return "";
 }
 
+/** Belgenin GİB listesindeki güncel hali; listede yoksa null. Okunamazsa hata fırlatır. */
+export type DocumentReader = (document: GibDocument) => Promise<GibDocument | null>;
+
+const CHECK_LIST = "Birkaç dakika sonra Faturalar listesini yenileyip durumuna bakın.";
+const CHECK_PORTAL = "Yeniden göndermeden önce GİB e-Arşiv portalından iptal taleplerinize bakın.";
+
+const quoted = (text: string) => (text ? `GİB'in cevabı: "${text}"\n\n` : "");
+
 /**
  * e-Arşiv Portal fatura silme (taslak) ve iptal talebi oluşturma (onaylı) servisi.
  *
@@ -39,9 +48,22 @@ function extractResponseText(result: any): string {
  *   mlevent/fatura'da doğrulanan biçim: `{ ettn, onayDurumu, belgeTuru, talepAciklama }`.
  *
  * Her iki işlem de geri alınamaz olduğundan oturum düştüğünde otomatik tekrarlanmaz.
+ * GİB'in cevap cümlesi tek başına kanıt sayılmaz; belgenin durumu listeden okunur.
  */
 export class GibCancelService {
-  constructor(private client: GibClient) {}
+  constructor(
+    private client: GibClient,
+    private readDocument: DocumentReader
+  ) {}
+
+  /** Belgenin GİB'deki hali; okunamadıysa undefined. */
+  private async readBack(document: GibDocument): Promise<GibDocument | null | undefined> {
+    try {
+      return await this.readDocument(document);
+    } catch {
+      return undefined;
+    }
+  }
 
   /** Onaylanmamış taslak faturayı GİB portalından siler. */
   async deleteDraftInvoice(
@@ -62,34 +84,50 @@ export class GibCancelService {
 
     const cleanReason = reason.trim() || "Hatalı İşlem";
 
-    const result = await this.client.dispatch(
-      "EARSIV_PORTAL_FATURA_SIL",
-      "RG_TASLAKLAR",
-      {
-        silinecekler: [toSignPayload(document)],
-        aciklama: cleanReason,
-      },
-      { retryOnSessionExpired: false }
-    );
+    let result: any;
+    let noAnswer = false;
+    try {
+      result = await this.client.dispatch(
+        "EARSIV_PORTAL_FATURA_SIL",
+        "RG_TASLAKLAR",
+        {
+          silinecekler: [toSignPayload(document)],
+          aciklama: cleanReason,
+        },
+        { retryOnSessionExpired: false }
+      );
+    } catch (error) {
+      // Cevap gelmedi ama GİB silmiş olabilir; listeden bakılır.
+      if (!(error instanceof GibConnectionError)) throw error;
+      noAnswer = true;
+    }
 
     const text = extractResponseText(result);
-    const normalized = trLower(text);
-
-    if (
-      text &&
-      !normalized.includes("silindi") &&
-      !normalized.includes("başarı") &&
-      !normalized.includes("basari") &&
-      !/\b[1-9]\d*\b/.test(normalized)
-    ) {
+    const verdict = readDeleteReply(text);
+    if (verdict === "refused") {
       throw new GibApiError(text, result);
     }
 
-    return {
-      mode: "draft_deleted",
-      message: text || "Taslak fatura başarıyla silindi.",
-      raw: result,
-    };
+    const current = await this.readBack(document);
+    const gone = current === null || Boolean(current && isCancelledOrDeletedStatus(current.onayDurumu));
+
+    // Listede duruyorsa GİB ne derse desin silinmemiştir; okunamadıysa cevabın açık olması gerekir.
+    if (gone || (current === undefined && verdict === "accepted")) {
+      return {
+        mode: "draft_deleted",
+        message: text || "Taslak fatura silindi.",
+        raw: result,
+      };
+    }
+    if (noAnswer) {
+      throw new GibConnectionError(`GİB cevap vermedi; taslağın silinip silinmediği belli değil. ${CHECK_LIST}`);
+    }
+    throw new GibApiError(
+      `${quoted(text)}${
+        current ? "Taslak GİB listesinde hâlâ duruyor." : "Taslağın silinip silinmediği anlaşılamadı."
+      } ${CHECK_LIST}`,
+      result
+    );
   }
 
   /** Onaylanmış e-Arşiv faturası için GİB iptal talebi oluşturur. */
@@ -111,29 +149,42 @@ export class GibCancelService {
       throw new GibApiError("İptal talebi için açıklama girmelisiniz.");
     }
 
-    const result = await this.client.dispatch(
-      "EARSIV_PORTAL_IPTAL_TALEBI_OLUSTUR",
-      "RG_TASLAKLAR",
-      {
-        ettn: document.ettn,
-        onayDurumu: document.onayDurumu || "Onaylandı",
-        belgeTuru: document.belgeTuru || "FATURA",
-        talepAciklama: cleanExplanation,
-      },
-      { retryOnSessionExpired: false }
-    );
+    let result: any;
+    let noAnswer = false;
+    try {
+      result = await this.client.dispatch(
+        "EARSIV_PORTAL_IPTAL_TALEBI_OLUSTUR",
+        "RG_TASLAKLAR",
+        {
+          ettn: document.ettn,
+          onayDurumu: document.onayDurumu || "Onaylandı",
+          belgeTuru: document.belgeTuru || "FATURA",
+          talepAciklama: cleanExplanation,
+        },
+        { retryOnSessionExpired: false }
+      );
+    } catch (error) {
+      if (!(error instanceof GibConnectionError)) throw error;
+      noAnswer = true;
+    }
 
     const text = extractResponseText(result);
-    const normalized = trLower(text);
-
-    // GİB başarısız durumlarda error alanı yerine data metninde hata döndürebiliyor.
-    if (
-      normalized.includes("hata") ||
-      normalized.includes("bulunamadı") ||
-      normalized.includes("yapılamaz") ||
-      normalized.includes("süre") && normalized.includes("dol")
-    ) {
+    const verdict = readCancelReply(text);
+    if (verdict === "refused") {
       throw new GibApiError(text, result);
+    }
+
+    // Talep kabul edilse de liste faturayı "Onaylandı" gösterebiliyor; liste
+    // yalnız cevap açık değilken, talebin geçtiğini görmek için okunur.
+    // Daha önce talep varsa (ör. ilk denemenin cevabı gelmediyse) istenen zaten olmuştur.
+    if (verdict !== "accepted" && verdict !== "already") {
+      const current = await this.readBack(document);
+      if (!current || !isCancelRequestedStatus(current.onayDurumu)) {
+        if (noAnswer) {
+          throw new GibConnectionError(`GİB cevap vermedi; iptal talebinin iletilip iletilmediği belli değil. ${CHECK_PORTAL}`);
+        }
+        throw new GibApiError(`${quoted(text)}İptal talebinin oluşup oluşmadığı anlaşılamadı. ${CHECK_PORTAL}`, result);
+      }
     }
 
     return {

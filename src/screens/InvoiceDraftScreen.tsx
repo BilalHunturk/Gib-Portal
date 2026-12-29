@@ -27,7 +27,6 @@ import {
   DraftSuccessCard,
   LineItemsCard,
   NoteCard,
-  TaxPickerModal,
   TechnicalDetails,
   TotalsCard,
   UnitPickerModal,
@@ -57,7 +56,7 @@ type Props = {
   onDraftChanged?: (doc: GibDocument) => void;
   /** Belgesi bulunamayan bir taslak oluşmuş olabilir; liste GİB'den yenilenmeli. */
   onListOutdated?: () => void;
-  /** Taslak GİB'de oluşunca bir kez çağrılır. */
+  /** Bu ekrana gelinen iş için taslak oluşunca bir kez çağrılır; aynı ekranda yazılan başka işler için çağrılmaz. */
   onDraftCreated?: (doc: GibDocument) => void;
   /** Nota eklenen banka bilgilerini düzenleme ekranını açar. */
   onEditBankInfo: () => void;
@@ -186,16 +185,25 @@ export function InvoiceDraftScreen({
   }, [createdDocument]);
 
   const reportedEttn = useRef<string | null>(null);
+  // "Yeni fatura yaz" başka bir iştir, gelinen ilaçlama formuna bağlanmaz. Yalnız silinen
+  // taslağın yerine aynı alıcıya yazılan fatura aynı iş sayılır.
+  const job = useRef<{ buyer: string | null } | "other">({ buyer: null });
+  const buyerOf = (doc: GibDocument) => `${doc.aliciVknTckn}|${doc.alici}`;
   useEffect(() => {
     if (!edit && createdDocument?.ettn && reportedEttn.current !== createdDocument.ettn) {
       reportedEttn.current = createdDocument.ettn;
-      onDraftCreated?.(createdDocument);
+      if (job.current !== "other" && job.current.buyer && job.current.buyer !== buyerOf(createdDocument)) {
+        job.current = "other";
+      }
+      if (job.current !== "other") onDraftCreated?.(createdDocument);
     }
     // Taslak her oluştuğunda bir kez bildirilir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [createdDocument?.ettn]);
 
   function resetFormAfterSuccess() {
+    const replacesDeleted = createdDocument?.onayDurumu === DELETED_STATUS;
+    if (job.current !== "other") job.current = replacesDeleted ? { buyer: buyerOf(createdDocument!) } : "other";
     form.resetFormAfterSuccess();
     resetCreatedDraftState();
     resetPdfState();
@@ -257,12 +265,6 @@ export function InvoiceDraftScreen({
           onReset={edit ? undefined : resetFormAfterSuccess}
         />
       </ScrollView>
-
-      <TaxPickerModal
-        visible={Boolean(form.taxPickerLineId)}
-        onClose={() => form.setTaxPickerLineId(null)}
-        onSelect={form.selectTaxType}
-      />
 
       <UnitPickerModal
         visible={Boolean(form.unitPickerLineId)}

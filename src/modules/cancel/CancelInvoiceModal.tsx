@@ -11,7 +11,13 @@ import {
   View,
 } from "react-native";
 
-import { GibDocument, isApprovedStatus } from "../../models/gibDocument";
+import {
+  CANCEL_REQUESTED_STATUS,
+  DELETED_STATUS,
+  GibDocument,
+  isApprovedStatus,
+} from "../../models/gibDocument";
+import { syncFormInvoices } from "../treatment/invoiceLink";
 import { CancelActionResult, GibService } from "../../services/gib";
 import { formatTrMoney } from "../../utils/money";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -118,6 +124,11 @@ export function CancelInvoiceModal({
           createdAt: new Date().toISOString(),
         }).catch((err) => console.warn("iptal talebi kaydedilemedi", err));
       }
+
+      const onayDurumu = result.mode === "cancellation_requested" ? CANCEL_REQUESTED_STATUS : DELETED_STATUS;
+      await syncFormInvoices([{ ...document, onayDurumu }]).catch((err) =>
+        console.warn("form fatura bağı güncellenemedi", err)
+      );
 
       setDoneResult(result);
       onCompleted(document, result);

@@ -1,5 +1,5 @@
 import type { SavedBuyer } from "../../buyers/buyer.types";
-import { linkInvoice } from "../formRules";
+import { invoiceCancelling, invoiceDeleted, linkInvoice } from "../formRules";
 import { buildInvoicePrefill, buyerForInvoice } from "../invoicePrefill";
 import type { TreatmentForm } from "../treatment.types";
 
@@ -45,10 +45,16 @@ describe("buildInvoicePrefill", () => {
     expect(p.buyer?.aliciUnvan).toBe("ABC LTD");
   });
 
-  it("takes price, quantity and tax from the firm's own last invoice", () => {
-    const p = withLast([line({ miktar: "2", kdvOrani: "10", vergiCesidi: "9015" })], { faturaTipi: "TEVKIFAT" });
-    expect(p.line).toMatchObject({ malHizmet: "İlaçlama hizmeti", miktar: "2", birimFiyat: "1500", kdvOrani: "10", vergiCesidi: "9015" });
-    expect(p.faturaTipi).toBe("TEVKIFAT");
+  it("takes price, quantity and KDV from the firm's own last invoice", () => {
+    const p = withLast([line({ miktar: "2", kdvOrani: "10" })]);
+    expect(p.line).toMatchObject({ malHizmet: "İlaçlama hizmeti", miktar: "2", birimFiyat: "1500", kdvOrani: "10" });
+    expect(p.warning).toBeUndefined();
+  });
+
+  it("does not carry tevkifat or other tax silently: keeps the price and warns", () => {
+    const p = withLast([line({ vergiCesidi: "9015" })], { faturaTipi: "TEVKIFAT" });
+    expect(p.line).toMatchObject({ birimFiyat: "1500", vergiCesidi: "" });
+    expect(p.warning).toMatch(/tevkifat, ek vergi/);
   });
 
   it("picks the ilaçlama line among several; leaves the price empty when unsure", () => {
@@ -59,8 +65,10 @@ describe("buildInvoicePrefill", () => {
   });
 
   it("ignores return and foreign currency invoices", () => {
-    expect(withLast([line()], { faturaTipi: "IADE" })).toMatchObject({ line: { birimFiyat: "" }, faturaTipi: "SATIS" });
-    expect(withLast([line()], { paraBirimi: "USD" }).line.birimFiyat).toBe("");
+    expect(withLast([line()], { faturaTipi: "IADE" })).toMatchObject({ line: { birimFiyat: "" } });
+    const usd = withLast([line()], { paraBirimi: "USD" });
+    expect(usd.line.birimFiyat).toBe("");
+    expect(usd.warning).toMatch(/döviz/);
   });
 
   it("keeps a person buyer's name fields", () => {
@@ -88,6 +96,27 @@ describe("linkInvoice", () => {
 
   it("refuses cancelled forms", () => {
     expect(() => linkInvoice({ ...form, status: "cancelled" }, { ettn: "E", belgeNo: "" }, new Date())).toThrow();
+  });
+});
+
+describe("silinen veya iptali istenen fatura", () => {
+  const now = new Date("2026-11-21T09:00:00.000Z");
+  const linked = { ...form, invoiceEttn: "E-1", invoiceBelgeNo: "B1" };
+
+  it("silinen taslağın formu yeniden faturalanabilir", () => {
+    const free = invoiceDeleted(linked, now)!;
+    expect(free).toEqual({ ...form, updatedAt: now.toISOString() });
+    expect(linkInvoice(free, { ettn: "E-2", belgeNo: "B2" }, now)).toMatchObject({ invoiceEttn: "E-2" });
+    expect(invoiceDeleted(form, now)).toBeNull();
+  });
+
+  it("iptal talebinde bağ kalır ama yeni fatura bağlanabilir", () => {
+    const waiting = invoiceCancelling(linked, now)!;
+    expect(waiting).toMatchObject({ invoiceEttn: "E-1", invoiceCancelling: true });
+    expect(invoiceCancelling(waiting, now)).toBeNull();
+    const next = linkInvoice(waiting, { ettn: "E-2", belgeNo: "B2" }, now);
+    expect(next).toMatchObject({ invoiceEttn: "E-2", invoiceBelgeNo: "B2" });
+    expect(next.invoiceCancelling).toBeUndefined();
   });
 });
 

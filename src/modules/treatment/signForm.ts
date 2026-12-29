@@ -50,7 +50,9 @@ export async function signForm(
   }
 
   const pdfPath = await deps.renderPdf(locked, profile);
-  const withPdf = { ...locked, pdfPath };
+  // PDF hazırlanırken forma başka bir şey (ör. fatura bağı) yazılmış olabilir.
+  const saved = await deps.getForm(locked.id);
+  const withPdf = { ...(saved?.status === "signed" ? saved : locked), pdfPath };
   await deps.saveForm(withPdf);
   return withPdf;
 }

@@ -53,6 +53,39 @@ describe("duvar çizimi", () => {
     expect(pos(draw(emptyDrawing(), [0, 0], [200, 100]), 1)).toEqual({ x: 200, y: 100 });
   });
 
+  it("eğik çizilen dörtgeni dikdörtgene çevirmez", () => {
+    // Telefonda 1:1 görünümdeki dokunma payı.
+    const shape = finishChain([[114, 139], [213, 139], [236, 215], [114, 238]].reduce(
+      (acc, [x, y]) => tapWall(acc, { x, y }, 22), emptyDrawing()
+    ));
+    expect(shape.nodes.map((n) => nodePosition(shape, n.id))).toEqual([
+      { x: 120, y: 140 }, { x: 220, y: 140 }, { x: 240, y: 220 }, { x: 120, y: 240 },
+    ]);
+  });
+
+  it("parmak kaymasıyla hafif eğri çizilen odayı dikdörtgen yapar", () => {
+    const shape = finishChain([[21, 22], [328, 30], [316, 236], [30, 228]].reduce(
+      (acc, [x, y]) => tapWall(acc, { x, y }, 22), emptyDrawing()
+    ));
+    expect(shape.nodes.map((n) => nodePosition(shape, n.id))).toEqual([
+      { x: 20, y: 20 }, { x: 320, y: 20 }, { x: 320, y: 240 }, { x: 20, y: 240 },
+    ]);
+  });
+
+  it("var olan duvara bağlanan eğik duvar eğik, neredeyse düz olan düz kalır", () => {
+    const inner = (y: number) => {
+      const d = [[100, 0], [100, 100], [0, y]].reduce((acc, [x, py]) => tapWall(acc, { x, y: py }, 22), outer());
+      return ends(d, 5)[1].y;
+    };
+    expect(inner(125)).toBe(120);
+    expect(inner(106)).toBe(100);
+  });
+
+  it("yakınlaştırınca küçük eğimler de korunur", () => {
+    const d = [[0, 0], [60, 8]].reduce((acc, [x, y]) => tapWall(acc, { x, y }, 7), emptyDrawing());
+    expect(pos(d, 1)).toEqual({ x: 60, y: 10 });
+  });
+
   it("kenardan başlayıp kenarda biten oda ortak duvarları yeniden çizmez", () => {
     const d = finishChain(draw(outer(), [200, 4], [200, 100], [5, 103]));
     expect(d.walls).toHaveLength(6);

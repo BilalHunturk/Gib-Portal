@@ -19,6 +19,8 @@ const MAX_SCALE = 6;
 
 type Viewport = { scale: number; tx: number; ty: number };
 type Size = { width: number; height: number };
+/** Kullanıcının bıraktığı görünüm; sekme değişip çizim alanı yeniden kurulunca buradan devam edilir. */
+export type CanvasView = { view: Viewport; panned: boolean };
 
 type Props = {
   drawing: PlanDrawing;
@@ -28,6 +30,8 @@ type Props = {
   /** Basılı tutulup sürüklenen öğe; `done` bırakıldığında gelir. */
   onMove: (item: ItemRef, at: Point, tol: number, done: boolean) => void;
   onMoveCancel: () => void;
+  /** Henüz görünüm yoksa boştur; o zaman çizim ekrana sığdırılarak açılır. */
+  lastView: React.MutableRefObject<CanvasView | null>;
 };
 
 const clampScale = (s: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
@@ -66,12 +70,12 @@ function itemPosition(d: PlanDrawing, item: ItemRef): Point {
 }
 
 export function PlanCanvas(props: Props) {
-  const { drawing, showNodes } = props;
+  const { drawing, showNodes, lastView } = props;
   const [size, setSize] = useState<Size | null>(null);
-  const [view, setView] = useState<Viewport>({ scale: 1, tx: 0, ty: 0 });
+  const [view, setView] = useState<Viewport>(lastView.current?.view ?? { scale: 1, tx: 0, ty: 0 });
   const [active, setActive] = useState<ItemRef | null>(null);
   /** Kullanıcı görünümü değiştirdi mi; "Sığdır" yalnızca o zaman yer kaplar. */
-  const [panned, setPanned] = useState(false);
+  const [panned, setPanned] = useState(lastView.current?.panned ?? false);
 
   // PanResponder bir kez kurulur; güncel değerleri buradan okur.
   const live = useRef({ props, view });
@@ -204,6 +208,10 @@ export function PlanCanvas(props: Props) {
 
   useEffect(() => () => clearTimeout(gesture.current.timer), []);
 
+  useEffect(() => {
+    if (size) lastView.current = { view, panned };
+  }, [size, view, panned, lastView]);
+
   const toScreen = (p: Point): Point => ({ x: p.x * view.scale + view.tx, y: p.y * view.scale + view.ty });
   // İşaret ve yazılar uzaklaşınca okunur kalır, yakınlaşınca ekranı kaplamaz.
   const k = Math.min(1.6, Math.max(0.75, view.scale));
@@ -222,7 +230,7 @@ export function PlanCanvas(props: Props) {
       style={styles.canvas}
       onLayout={(e) => {
         const { width, height } = e.nativeEvent.layout;
-        if (!size) changeView(fitView(drawing, { width, height }));
+        if (!size && !lastView.current) changeView(fitView(drawing, { width, height }));
         setSize({ width, height });
       }}
     >

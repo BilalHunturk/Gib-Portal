@@ -1,6 +1,6 @@
 import * as FileSystem from "expo-file-system/legacy";
-import * as Print from "expo-print";
 
+import { printToPdf } from "../../utils/printPdf";
 import { safeFileName } from "../../utils/fileName";
 import type { FirmProfile } from "../treatment/treatment.types";
 import type { PlacementPlan, PlanPdf, PlanPdfKind } from "./plan.types";
@@ -38,7 +38,7 @@ export async function createPlanPdf(
   const same = (plan.pdfs ?? []).find((p) => p.hash === hash);
   if (same && (await exists(planPdfUri(plan.id, same)))) return same;
 
-  const { uri } = await Print.printToFileAsync({ html, ...A4_LANDSCAPE });
+  const { uri } = await printToPdf({ html, ...A4_LANDSCAPE });
   const tarih = toIsoDate(now);
   const customer = safeFileName(plan.musteriAdi).slice(0, 40) || "musteri";
   const base = `${kind === "tam" ? "Risk-Analizi" : "Yerlesim-Plani"}-${plan.belge.no}-${customer}-${tarih}`;

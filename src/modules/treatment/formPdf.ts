@@ -1,6 +1,6 @@
 import * as FileSystem from "expo-file-system/legacy";
-import * as Print from "expo-print";
 
+import { printToPdf } from "../../utils/printPdf";
 import { safeFileName } from "../../utils/fileName";
 import { buildTreatmentFormHtml } from "./formHtml";
 import type { FirmProfile, TreatmentForm } from "./treatment.types";
@@ -22,7 +22,7 @@ export async function renderTreatmentFormPdf(
   form: TreatmentForm,
   profile: FirmProfile
 ): Promise<string> {
-  const { uri } = await Print.printToFileAsync({
+  const { uri } = await printToPdf({
     html: buildTreatmentFormHtml(form, profile),
     ...A4,
   });

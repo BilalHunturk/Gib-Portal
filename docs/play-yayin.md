@@ -59,5 +59,7 @@ Android istemcisi açın (deneme sürümü için de ayrı bir tane). Açılmazsa
 - Gizlilik adresi: `https://bilalhunturk.github.io/gib-portal-site/ilaclama-defteri/gizlilik.html`
 - Mağaza açıklamasının başına yazılmalı: "İlaçlama Defteri, Gelir İdaresi Başkanlığı'nın (GİB) resmî uygulaması değildir ve GİB ile bağlantılı değildir. Fatura işlemleri kullanıcının kendi hesabıyla https://earsivportal.efatura.gov.tr üzerinden yapılır."
 - Geliştirici adı `Hunied`, iletişim e-postası `huniedtech@gmail.com` (gizlilik sayfasındakiyle aynı olmalı).
+- Giriş bilgileri (Sign in details): hesap verilmez, deneme modu anlatılır. Deneme modu versionCode 2 ve sonrasında vardır; o paket yüklenmeden form gönderilmemeli. Metin:
+  > No account is needed. Open the "Faturalar" tab (bottom right) and tap "Deneme modunu aç" (Open demo mode). All invoice features work there with sample data: list, create, edit, approve (code: 123456), cancel and PDF. In demo mode, importing companies from invoices ("Firmalar" tab) only shows the companies it finds and does not save them. All other sections work without signing in.
 - Veri güvenliği formu: gizlilik sayfasıyla aynı şeyleri söylemeli.
 - 13.11.2023'ten sonra açılmış kişisel hesapta: en az 12 kişiyle kesintisiz 14 gün kapalı deneme.

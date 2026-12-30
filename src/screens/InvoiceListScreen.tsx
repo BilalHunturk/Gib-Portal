@@ -12,6 +12,7 @@ import {
 } from "../models/gibDocument";
 import { listCancelRequestEttns } from "../modules/cancel/cancelRequestStore";
 import { SmsApprovalModal } from "../modules/approval/SmsApprovalModal";
+import { syncFormInvoices } from "../modules/treatment/invoiceLink";
 import { CancelInvoiceModal } from "../modules/cancel/CancelInvoiceModal";
 import type { SavedBuyer } from "../modules/buyers/buyer.types";
 import { upsertSavedBuyer } from "../modules/buyers/buyerRepository";
@@ -127,6 +128,10 @@ export function InvoiceListScreen({
     () => markCancelRequested(list.documents, cancelRequested),
     [list.documents, cancelRequested]
   );
+  // Portaldan silinen veya iptal edilen faturanın formu da yeniden faturalanabilsin.
+  useEffect(() => {
+    syncFormInvoices(documents).catch((err) => console.warn("form fatura bağı güncellenemedi", err));
+  }, [documents]);
 
   const visibleDocuments = useMemo(
     () => filterDocuments(documents, { query, status }),

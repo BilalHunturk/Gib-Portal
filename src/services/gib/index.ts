@@ -42,11 +42,11 @@ export class GibService {
     this.pdfService = new GibPdfService(this.qrService);
 
     this.authService = new GibAuthService(this.client);
-    this.cancelService = new GibCancelService(this.client);
     this.documentService = new GibDocumentService(
       this.client,
       this.pdfService
     );
+    this.cancelService = new GibCancelService(this.client, (document) => this.readDocument(document));
     this.invoiceService = new GibInvoiceService(this.client, (gibDate) =>
       this.documentService.getIssuedDocuments(gibDate, gibDate)
     );
@@ -114,6 +114,13 @@ export class GibService {
   /** GİB'deki bir faturanın tam detaylarını (alıcı, kalemler, not) getirir. */
   getInvoiceDetails(ettn: string): Promise<Record<string, any> | null> {
     return this.documentService.getInvoiceDetails(ettn);
+  }
+
+  /** Belgenin GİB listesindeki güncel hali; listede yoksa null. */
+  private async readDocument(document: GibDocument): Promise<GibDocument | null> {
+    const date = toGibQueryDate(document.tarih);
+    if (!date) throw new Error("Belge tarihi okunamadı.");
+    return this.documentService.findDocument(document.ettn, date);
   }
 
   /** Onaylanmamış taslak faturayı GİB'den siler. */

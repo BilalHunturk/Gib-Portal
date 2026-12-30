@@ -107,3 +107,10 @@ describe("matchesBuyerQuery", () => {
     expect(matchesBuyerQuery(buyer, "ankara")).toBe(false);
   });
 });
+
+it("satırda gizli duran ek vergiyi (V9015Orani) bildirir, sıfır olanı saymaz", () => {
+  const code = (row: object) =>
+    mapGibInvoiceDetailToSavedBuyer({ vknTckn: "1234567890", malHizmetTable: [{ malHizmet: "x", ...row }] }).lastInvoice!.lines[0].vergiCesidi;
+  expect(code({ V9015Orani: 90 })).toBe("9015");
+  expect(code({ V0021Orani: 0, V0015Orani: 20, vergiCesidi: "0" })).toBe("");
+});

@@ -5,6 +5,7 @@ import {
   stripAutoNoteLines,
   toTrDecimal,
 } from "../../../modules/buyers/gibInvoiceMapper";
+import { unsupportedParts } from "../../../modules/buyers/repeatTemplate";
 import { DraftLineForm, InvoiceDraftFormSnapshot } from "../types";
 import { buildInvoiceDraftInput } from "./invoiceDraftBuilder";
 import { createLine } from "./invoiceDraftCalculations";
@@ -90,13 +91,14 @@ const TOTAL_KEYS = ["matrah", "toplamIskonto", "odenecekTutar"] as const;
 
 /**
  * Taslak hiç değiştirilmeden kaydedilseydi aynı fatura çıkar mıydı? Çıkmazsa
- * (ek vergi, özel matrah, elle yazılmış iskonto…) false; o taslak portaldan
+ * (tevkifat, döviz, ek vergi, özel matrah, elle yazılmış iskonto…) false; o taslak portaldan
  * düzenlenmeli, yoksa bilgi sessizce kaybolur.
  */
 export function canEditDetail(detail: Record<string, any>): boolean {
   const rows: Record<string, any>[] = Array.isArray(detail.malHizmetTable) ? detail.malHizmetTable : [];
   if (rows.length === 0 || !text(detail.faturaUuid) || !text(detail.belgeNumarasi)) return false;
   if (hasContent(detail.iadeTable)) return false;
+  if (unsupportedParts({ ...detail, lines: rows }).length > 0) return false;
 
   const payload: Record<string, any> = buildInvoicePayload(buildInvoiceDraftInput(formFromDetail(detail)));
 

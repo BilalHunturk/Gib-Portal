@@ -25,7 +25,17 @@ export type FormErrors = Partial<Record<FormErrorField, string>>;
 
 const REQUIRED = "Zorunlu alan";
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** YYYY-MM-DD ve takvimde gerçekten var olan bir gün mü (99.99.2026, 31.02.2026 değil)? */
+export function isRealDate(value: string | undefined): boolean {
+  const m = /^(20\d{2})-(\d{2})-(\d{2})$/.exec(value ?? "");
+  if (!m) return false;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+const BAD_DATE = "Geçerli bir tarih yazın (GG.AA.YYYY)";
 
 const blank = (value: string | undefined) => !value || !value.trim();
 
@@ -45,20 +55,15 @@ export function validateForDraft(form: TreatmentForm, profile: FirmProfile | nul
     errors.digerSekilAciklama = "Diğer uygulama şeklini yazın";
   }
   if (blank(form.hedefZararli)) errors.hedefZararli = REQUIRED;
-  if (!DATE.test(form.tarih ?? "")) errors.tarih = REQUIRED;
-  const hasEndDate = Boolean(form.bitisTarihi?.trim());
-  if (hasEndDate) {
-    if (!DATE.test(form.bitisTarihi!.trim())) {
-      errors.bitisTarihi = "Tarih GG.AA.YYYY olmalı";
-    } else if (DATE.test(form.tarih ?? "") && form.bitisTarihi!.trim() < form.tarih) {
-      errors.bitisTarihi = "Bitiş tarihi başlangıçtan önce olamaz";
-    }
+  if (!isRealDate(form.tarih)) errors.tarih = blank(form.tarih) ? REQUIRED : BAD_DATE;
+  const end = form.bitisTarihi?.trim() ?? "";
+  const bothReal = isRealDate(form.tarih) && isRealDate(end);
+  if (end && !isRealDate(end)) {
+    errors.bitisTarihi = BAD_DATE;
+  } else if (bothReal && end < form.tarih) {
+    errors.bitisTarihi = "Bitiş tarihi başlangıçtan önce olamaz";
   }
-  const isMultiDay =
-    hasEndDate &&
-    DATE.test(form.tarih ?? "") &&
-    DATE.test(form.bitisTarihi!.trim()) &&
-    form.bitisTarihi!.trim() > form.tarih;
+  const isMultiDay = bothReal && end > form.tarih;
 
   if (!TIME.test(form.baslangicSaati ?? "")) errors.baslangicSaati = "Saat SS:DD olmalı";
   if (!TIME.test(form.bitisSaati ?? "")) {
@@ -87,9 +92,9 @@ export function withStartDate(
   tarih: string,
   previousStart: string = form.tarih
 ): Partial<TreatmentForm> {
-  if (!DATE.test(tarih)) return { tarih };
+  if (!isRealDate(tarih)) return { tarih };
   const end = form.bitisTarihi?.trim() ?? "";
-  const followsStart = !DATE.test(end) || end === previousStart || end < tarih;
+  const followsStart = !isRealDate(end) || end === previousStart || end < tarih;
   return followsStart ? { tarih, bitisTarihi: tarih } : { tarih };
 }
 
@@ -156,15 +161,29 @@ export function linkInvoice(
   if (form.status !== "signed") {
     throw new Error("Fatura yalnızca imzalı forma bağlanabilir");
   }
-  if (form.invoiceEttn) {
+  if (form.invoiceEttn && !form.invoiceCancelling) {
     throw new Error("Bu forma zaten fatura bağlı");
   }
+  const { invoiceCancelling: _cancelling, ...rest } = form;
   return {
-    ...form,
+    ...rest,
     invoiceEttn: invoice.ettn,
     invoiceBelgeNo: invoice.belgeNo,
     updatedAt: now.toISOString(),
   };
+}
+
+/** Bağlı taslak fatura silindi: form yeniden "faturasız" olur. Bağ yoksa null. */
+export function invoiceDeleted(form: TreatmentForm, now: Date): TreatmentForm | null {
+  if (!form.invoiceEttn) return null;
+  const { invoiceEttn: _ettn, invoiceBelgeNo: _no, invoiceCancelling: _cancelling, ...rest } = form;
+  return { ...rest, updatedAt: now.toISOString() };
+}
+
+/** Bağlı fatura için iptal talebi var. Zaten işaretliyse null. */
+export function invoiceCancelling(form: TreatmentForm, now: Date): TreatmentForm | null {
+  if (!form.invoiceEttn || form.invoiceCancelling) return null;
+  return { ...form, invoiceCancelling: true, updatedAt: now.toISOString() };
 }
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -195,13 +214,20 @@ export function draftFromForm(
     replacesId: _replaces,
     invoiceEttn,
     invoiceBelgeNo,
+    invoiceCancelling: cancelling,
     ...rest
   } = old;
 
   const draft: TreatmentForm = { ...rest, id: newId, status: "draft", createdAt: iso, updatedAt: iso };
 
   if (mode === "correction") {
-    return { ...draft, replacesId: old.id, invoiceEttn, invoiceBelgeNo };
+    return {
+      ...draft,
+      replacesId: old.id,
+      invoiceEttn,
+      invoiceBelgeNo,
+      ...(cancelling ? { invoiceCancelling: true } : {}),
+    };
   }
   const today = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
   return {

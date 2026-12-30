@@ -65,13 +65,32 @@ type Props = {
   onLogout: () => void;
 };
 
+/** İptali istenen fatura alıcı onaylayana kadar geçerlidir; ikincisi bilerek kesilsin. */
+function confirmSecondInvoice(belgeNo: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      "Önceki Faturanın İptali Bekleniyor",
+      `Bu formun ${belgeNo} numaralı faturası için iptal talebi gönderildi. İptal kesinleşmeden yeni fatura keserseniz iki fatura da geçerli kalabilir. Yeni fatura kesilsin mi?`,
+      [
+        { text: "Vazgeç", style: "cancel", onPress: () => resolve(false) },
+        { text: "Yeni Fatura Kes", onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) }
+    );
+  });
+}
+
 /** İmzalı formdan fatura ekranı için alıcı + kalem + not. */
 async function prefillFromForm(formId: string): Promise<InvoicePrefill | null> {
   const form = await getForm(formId);
   if (!form) return null;
   if (form.invoiceEttn) {
-    Alert.alert("Fatura zaten kesildi", `Bu forma bağlı fatura: ${form.invoiceBelgeNo || form.invoiceEttn}`);
-    return null;
+    const belgeNo = form.invoiceBelgeNo || form.invoiceEttn;
+    if (!form.invoiceCancelling) {
+      Alert.alert("Fatura zaten kesildi", `Bu forma bağlı fatura: ${belgeNo}`);
+      return null;
+    }
+    if (!(await confirmSecondInvoice(belgeNo))) return null;
   }
   // Formda yalnızca serbest müşteri adı var (VKN yok): faturanın alıcısı
   // fatura ekranında VKN/TCKN ile girilir; kalem ve not yine dolu gelir.

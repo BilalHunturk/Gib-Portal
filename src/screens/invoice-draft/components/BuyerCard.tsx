@@ -3,6 +3,7 @@ import { Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "r
 
 import type { SavedBuyer } from "../../../modules/buyers/buyer.types";
 import { searchBuyers } from "../../../modules/buyers/buyerRepository";
+import { isForeignCurrency } from "../../../modules/buyers/repeatTemplate";
 import type { TaxpayerInfo } from "../../../services/gib/gibTaxpayerService";
 import { Field, SegmentedControl } from "../../../ui";
 import type { BuyerType } from "../types";
@@ -35,7 +36,8 @@ function formatLastInvoiceSummary(buyer: SavedBuyer): string | null {
   if (!lines || lines.length === 0) return null;
   const first = lines[0];
   const label = first.malHizmet || "Kalem";
-  const price = first.birimFiyat ? ` · ${first.birimFiyat} TL` : "";
+  const currency = isForeignCurrency(buyer.lastInvoice?.paraBirimi) ? buyer.lastInvoice!.paraBirimi : "TL";
+  const price = first.birimFiyat ? ` · ${first.birimFiyat} ${currency}` : "";
   const extra = lines.length > 1 ? ` (+${lines.length - 1} kalem)` : "";
   return `Son fatura: ${label}${price}${extra}`;
 }

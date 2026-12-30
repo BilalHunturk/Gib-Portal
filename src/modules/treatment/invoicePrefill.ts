@@ -1,4 +1,5 @@
 import type { SavedBuyer } from "../buyers/buyer.types";
+import { unsupportedParts, unsupportedWarning } from "../buyers/repeatTemplate";
 import { customerDisplayName } from "./customer";
 import type { TreatmentForm } from "./treatment.types";
 
@@ -7,13 +8,13 @@ export type InvoicePrefill = {
   buyer: SavedBuyer | null;
   line: { malHizmet: string; miktar: string; birimFiyat: string; kdvOrani: string; birim: string };
   note: string;
+  /** Firmanın son faturasında uygulamanın hesaplamadığı bir şey (tevkifat, döviz, ek vergi) varsa. */
+  warning?: string;
 };
 
-/**
- * Formdan fatura taslağı için başlangıç değerleri. KDV tevkifatı firmadan
- * öğrenilene kadar varsayılan %20 KDV, tevkifatsız.
- */
+/** Formdan fatura taslağı için başlangıç değerleri: %20 KDV'li düz satış. */
 export function buildInvoicePrefill(form: TreatmentForm, buyer: SavedBuyer | null, lastPrice: string): InvoicePrefill {
+  const warning = buyer?.lastInvoice ? unsupportedWarning(unsupportedParts(buyer.lastInvoice)) : "";
   return {
     buyer,
     line: {
@@ -24,6 +25,7 @@ export function buildInvoicePrefill(form: TreatmentForm, buyer: SavedBuyer | nul
       birim: "C62",
     },
     note: `İlaçlama formu no: ${form.formNo ?? ""}`.trim(),
+    ...(warning ? { warning } : {}),
   };
 }
 

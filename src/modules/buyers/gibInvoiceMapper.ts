@@ -34,6 +34,14 @@ export function stripAutoNoteLines(note: string): string {
     .trim();
 }
 
+/** Satırdaki ek vergi: seçili kod ya da "V9015Orani" gibi sıfırdan farklı bir alan (0015 KDV'nin kendisidir). */
+function otherTaxCode(row: Record<string, unknown> | null | undefined): string {
+  const selected = str(row?.vergiCesidi);
+  if (selected && selected !== "0") return selected;
+  const hidden = Object.entries(row ?? {}).find(([key, value]) => /^V(?!0015)\d{4}/.test(key) && Number(value) > 0);
+  return hidden ? hidden[0].slice(1, 5) : "";
+}
+
 /**
  * GİB `EARSIV_PORTAL_FATURA_GETIR` yanıtını kayıtlı alıcı + fatura kalemi
  * şablonuna dönüştürür. Böylece geçmiş bir fatura tek dokunuşla kopyalanıp
@@ -63,7 +71,7 @@ export function mapGibInvoiceDetailToSavedBuyer(
     birim: str(row?.birim) || "C62",
     birimFiyat: numStr(row?.birimFiyat, ""),
     kdvOrani: numStr(row?.kdvOrani, "20"),
-    vergiCesidi: str(row?.vergiCesidi),
+    vergiCesidi: otherTaxCode(row),
     iskontoArttm: row?.iskontoArttm === "Artırım" ? "Artırım" : "İskonto",
     iskontoOrani: numStr(row?.iskontoOrani, "0"),
     iskontoNedeni: str(row?.iskontoNedeni),

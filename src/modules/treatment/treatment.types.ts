@@ -82,6 +82,8 @@ export type TreatmentForm = {
 
   invoiceEttn?: string;
   invoiceBelgeNo?: string;
+  /** Bağlı fatura için iptal talebi gönderildi; istenirse yeni fatura kesilebilir. */
+  invoiceCancelling?: boolean;
   pdfPath?: string;
 
   replacedById?: string;

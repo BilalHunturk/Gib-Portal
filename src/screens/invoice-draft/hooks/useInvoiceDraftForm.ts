@@ -1,5 +1,6 @@
 import type { InvoicePrefill } from "../../../modules/treatment/invoicePrefill";
 import type { SavedBuyer, SavedInvoiceTemplate } from "../../../modules/buyers/buyer.types";
+import { repeatableTemplate } from "../../../modules/buyers/repeatTemplate";
 import { useState } from "react";
 import { Alert } from "react-native";
 
@@ -44,7 +45,6 @@ export function useInvoiceDraftForm() {
   const [lines, setLines] = useState<DraftLineForm[]>([createLine()]);
   const [note, setNote] = useState("");
 
-  const [taxPickerLineId, setTaxPickerLineId] = useState<string | null>(null);
   const [unitPickerLineId, setUnitPickerLineId] = useState<string | null>(null);
   const [showAdvancedFields, setShowAdvancedFields] = useState(false);
 
@@ -84,15 +84,6 @@ export function useInvoiceDraftForm() {
         };
       });
     });
-  }
-
-  function selectTaxType(value: string) {
-    if (!taxPickerLineId) {
-      return;
-    }
-
-    updateLine(taxPickerLineId, "vergiCesidi", value);
-    setTaxPickerLineId(null);
   }
 
   function selectUnit(value: string) {
@@ -191,6 +182,7 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
     }
     setLines([{ ...createLine(), ...prefill.line }]);
     setNote(prefill.note);
+    if (prefill.warning) Alert.alert("Önceki Fatura Farklı", prefill.warning);
   }
 
   function applyBuyerFields(b: SavedBuyer) {
@@ -209,7 +201,8 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
     setWebsitesi(b.websitesi || "");
   }
 
-  function applySavedInvoiceTemplate(template: SavedInvoiceTemplate) {
+  function applySavedInvoiceTemplate(saved: SavedInvoiceTemplate) {
+    const { template, warning } = repeatableTemplate(saved);
     if (Array.isArray(template.lines) && template.lines.length > 0) {
       setLines(
         template.lines.map((line) => ({
@@ -219,7 +212,6 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
           birim: line.birim || "C62",
           birimFiyat: line.birimFiyat || "",
           kdvOrani: line.kdvOrani || "20",
-          vergiCesidi: line.vergiCesidi || "",
           iskontoArttm: line.iskontoArttm === "Artırım" ? "Artırım" : "İskonto",
           iskontoOrani: line.iskontoOrani || "0",
           iskontoNedeni: line.iskontoNedeni || "",
@@ -229,15 +221,11 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
     if (template.note !== undefined) {
       setNote(template.note);
     }
-    if (template.faturaTipi) {
-      setFaturaTipi(template.faturaTipi);
-    }
-    if (template.paraBirimi) {
-      setParaBirimi(template.paraBirimi);
-    }
-    if (template.dovzTLkur !== undefined) {
-      setDovzTLkur(template.dovzTLkur);
-    }
+    const type = template.faturaTipi || "SATIS";
+    setFaturaTipi(type);
+    // Satış dışındaki tip gözden kaçmasın.
+    if (type !== "SATIS") setShowAdvancedFields(true);
+    if (warning) Alert.alert("Önceki Fatura Farklı", warning);
   }
 
   /** Kullanıcının kalemlerde henüz manuel bir değer girip girmediğini kontrol eder. */
@@ -341,9 +329,6 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
     setNote,
     totals,
 
-    taxPickerLineId,
-    setTaxPickerLineId,
-    selectTaxType,
     unitPickerLineId,
     setUnitPickerLineId,
     selectUnit,
@@ -352,10 +337,6 @@ Toplam ${errors.length} alan düzeltilmeli; kırmızı işaretli alanlara bakın
     setShowAdvancedFields,
     faturaTipi,
     setFaturaTipi,
-    paraBirimi,
-    setParaBirimi,
-    dovzTLkur,
-    setDovzTLkur,
     siparisNumarasi,
     setSiparisNumarasi,
     siparisTarihi,

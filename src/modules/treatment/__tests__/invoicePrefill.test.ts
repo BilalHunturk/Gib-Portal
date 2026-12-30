@@ -1,5 +1,5 @@
 import type { SavedBuyer } from "../../buyers/buyer.types";
-import { linkInvoice } from "../formRules";
+import { invoiceCancelling, invoiceDeleted, linkInvoice } from "../formRules";
 import { buildInvoicePrefill, buyerForInvoice } from "../invoicePrefill";
 import type { TreatmentForm } from "../treatment.types";
 
@@ -42,6 +42,15 @@ describe("buildInvoicePrefill", () => {
     expect(p.buyer?.aliciUnvan).toBe("ABC LTD");
   });
 
+  it("warns when the buyer's last invoice had tevkifat, currency or other tax", () => {
+    const withLast = (last: { faturaTipi?: string; paraBirimi?: string }) =>
+      buildInvoicePrefill(form, buyer({ lastInvoice: { ...last, lines: [] } }), "1500");
+    expect(withLast({ faturaTipi: "TEVKIFAT" }).warning).toMatch(/tevkifat/);
+    expect(withLast({ paraBirimi: "USD" }).warning).toMatch(/döviz/);
+    expect(withLast({ faturaTipi: "SATIS", paraBirimi: "TRY" }).warning).toBeUndefined();
+    expect(withLast({ faturaTipi: "TEVKIFAT" }).line.birimFiyat).toBe("1500");
+  });
+
   it("keeps a person buyer's name fields", () => {
     const p = buildInvoicePrefill(form, buyer({ type: "person", aliciUnvan: "", aliciAdi: "Ayşe", aliciSoyadi: "Kaya" }), "");
     expect(p.buyer).toMatchObject({ type: "person", aliciAdi: "Ayşe", aliciSoyadi: "Kaya" });
@@ -67,6 +76,27 @@ describe("linkInvoice", () => {
 
   it("refuses cancelled forms", () => {
     expect(() => linkInvoice({ ...form, status: "cancelled" }, { ettn: "E", belgeNo: "" }, new Date())).toThrow();
+  });
+});
+
+describe("silinen veya iptali istenen fatura", () => {
+  const now = new Date("2026-11-21T09:00:00.000Z");
+  const linked = { ...form, invoiceEttn: "E-1", invoiceBelgeNo: "B1" };
+
+  it("silinen taslağın formu yeniden faturalanabilir", () => {
+    const free = invoiceDeleted(linked, now)!;
+    expect(free).toEqual({ ...form, updatedAt: now.toISOString() });
+    expect(linkInvoice(free, { ettn: "E-2", belgeNo: "B2" }, now)).toMatchObject({ invoiceEttn: "E-2" });
+    expect(invoiceDeleted(form, now)).toBeNull();
+  });
+
+  it("iptal talebinde bağ kalır ama yeni fatura bağlanabilir", () => {
+    const waiting = invoiceCancelling(linked, now)!;
+    expect(waiting).toMatchObject({ invoiceEttn: "E-1", invoiceCancelling: true });
+    expect(invoiceCancelling(waiting, now)).toBeNull();
+    const next = linkInvoice(waiting, { ettn: "E-2", belgeNo: "B2" }, now);
+    expect(next).toMatchObject({ invoiceEttn: "E-2", invoiceBelgeNo: "B2" });
+    expect(next.invoiceCancelling).toBeUndefined();
   });
 });
 

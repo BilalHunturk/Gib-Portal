@@ -5,7 +5,7 @@ import { Alert, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import type { CustomerDraft } from "../../modules/treatment/customer";
-import { FormErrors, customerFields, draftFromForm, renameCustomer, validateForDraft, withStartDate } from "../../modules/treatment/formRules";
+import { FormErrors, customerFields, draftFromForm, isRealDate, renameCustomer, validateForDraft, withStartDate } from "../../modules/treatment/formRules";
 import {
   SETTING_KEYS,
   getFirmProfile,
@@ -347,7 +347,7 @@ export function TreatmentFormScreen({ formId, copyFromId, copyMode = "copy", cus
                 setTarihText(t);
                 const tarih = trToIso(t);
                 const patch = withStartDate(form, tarih, lastValidStart.current);
-                if (/^\d{4}-\d{2}-\d{2}$/.test(tarih)) lastValidStart.current = tarih;
+                if (isRealDate(tarih)) lastValidStart.current = tarih;
                 if (patch.bitisTarihi !== undefined && patch.bitisTarihi !== form.bitisTarihi) {
                   setBitisTarihiText(isoToTr(patch.bitisTarihi));
                 }

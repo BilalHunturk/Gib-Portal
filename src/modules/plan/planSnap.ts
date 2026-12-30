@@ -5,8 +5,8 @@ export type Snap = Point & { nodeId?: string; wallId?: string; t?: number };
 
 /** Izgara aralığı (dünya birimi; yakınlaştırma 1 iken ekran noktası). */
 export const GRID = 20;
-/** Yatay/dikeyden sapması bundan az olan çizgi düzleştirilir (~12°). */
-const STRAIGHT_SLOPE = 0.2126;
+/** Yalnız neredeyse düz (~5°'den az eğik) kenar düzleştirilir; bilerek eğik çizilen eğik kalır. */
+const STRAIGHT_SLOPE = 0.0875;
 
 const side = (a: Point, b: Point, c: Point) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
 const within = (a: Point, b: Point, c: Point) =>
@@ -25,7 +25,9 @@ export function crosses(a: Point, b: Point, c: Point, d: Point): boolean {
 export const distance = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const lerp = (a: Point, b: Point, t: number): Point => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 const clean = (n: number) => Math.round(n * 1000) / 1000 + 0;
-const toGrid = (n: number) => Math.round(n / GRID) * GRID + 0;
+const toStep = (n: number, step: number) => Math.round(n / step) * step + 0;
+/** Yakınlaştırınca (2 kat ve üstü) yarım kareye yapışır; yoksa ekranda belirgin eğimler ızgarada kaybolur. */
+const gridStep = (tol: number) => (tol <= 11 ? GRID / 2 : GRID);
 
 /** Noktanın gerçek yeri; duvara bağlıysa duvarın o anki konumundan hesaplanır. */
 export function nodePosition(d: PlanDrawing, id: string): Point {
@@ -87,33 +89,42 @@ export function snapToWall(d: PlanDrawing, wallId: string, p: Point, tol: number
   const [a, b] = wallEnds(d, wallId);
   const dx = b.x - a.x;
   const dy = b.y - a.y;
+  const step = gridStep(tol);
 
   if (prev) {
+    const touched = lerp(a, b, projectT(a, b, p));
     const crossings = [
       Math.abs(dy) > 1e-6 ? (prev.y - a.y) / dy : NaN, // yataydan gelen çizgi
       Math.abs(dx) > 1e-6 ? (prev.x - a.x) / dx : NaN, // dikeyden gelen çizgi
     ].filter((t) => t >= 0 && t <= 1);
     const near = crossings
       .map((t) => ({ t, at: lerp(a, b, t) }))
-      .filter(({ at }) => distance(at, p) <= tol * 1.5 && distance(at, prev) > 1)
+      .filter(({ at }) => {
+        const length = distance(at, prev);
+        const shift = distance(at, touched);
+        return length > 1 && shift <= Math.min(tol * 1.5, Math.max(step / 2, length * STRAIGHT_SLOPE));
+      })
       .sort((m, n) => distance(m.at, p) - distance(n.at, p))[0];
     if (near) return near.t;
   }
 
-  if (Math.abs(dy) < 1e-6) return projectT(a, b, { x: toGrid(p.x), y: a.y });
-  if (Math.abs(dx) < 1e-6) return projectT(a, b, { x: a.x, y: toGrid(p.y) });
+  if (Math.abs(dy) < 1e-6) return projectT(a, b, { x: toStep(p.x, step), y: a.y });
+  if (Math.abs(dx) < 1e-6) return projectT(a, b, { x: a.x, y: toStep(p.y, step) });
   return projectT(a, b, p);
 }
 
 /** Boş yer: düzleştir, sonra var olan köşelerle hizala, olmazsa ızgaraya yapıştır. */
 export function snapFree(d: PlanDrawing, p: Point, tol: number, prev?: Point, ignoreNode?: string): Point {
   const others = d.nodes.filter((n) => n.id !== ignoreNode).map((n) => nodePosition(d, n.id));
+  // Köşeyle hizalamak aradaki kenarı düzleştirir; pay, kenar uzadıkça artar.
+  const reach = (length: number) => Math.min(tol * 0.75, Math.max(tol * 0.25, length * STRAIGHT_SLOPE));
   const align = (value: number, axis: "x" | "y") => {
-    let best = toGrid(value);
-    let bestDist = tol * 0.75;
+    const across = axis === "x" ? "y" : "x";
+    let best = toStep(value, gridStep(tol));
+    let bestDist = Infinity;
     for (const o of others) {
       const dist = Math.abs(o[axis] - value);
-      if (dist < bestDist) {
+      if (dist < bestDist && dist <= reach(Math.abs(o[across] - p[across]))) {
         best = o[axis];
         bestDist = dist;
       }

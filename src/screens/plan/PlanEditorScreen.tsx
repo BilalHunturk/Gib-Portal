@@ -32,7 +32,7 @@ import { Point, nearestWall } from "../../modules/plan/planSnap";
 import { Button, SegmentedControl, colors, radius, spacing, typography } from "../../ui";
 import { ScreenHeader } from "../treatment/common";
 import { EquipmentSymbol } from "./EquipmentSymbol";
-import { PlanCanvas } from "./PlanCanvas";
+import { CanvasView, PlanCanvas } from "./PlanCanvas";
 import { PlanPdfTab } from "./PlanPdfTab";
 import { PlanRiskTab } from "./PlanRiskTab";
 import { TextPromptModal } from "./TextPromptModal";
@@ -92,6 +92,8 @@ export function PlanEditorScreen({ planId, onBack }: { planId: string; onBack: (
   const [history, setHistory] = useState<PlanDrawing[]>([]);
   // Aynı karede gelen iki dokunuş da güncel çizimin üstüne işlensin.
   const current = useRef<PlacementPlan | null>(null);
+  /** Risk ve PDF sekmesinden dönünce kroki bırakıldığı yakınlık ve yerde açılsın. */
+  const canvasView = useRef<CanvasView | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -245,6 +247,7 @@ export function PlanEditorScreen({ planId, onBack }: { planId: string; onBack: (
             onTap={tap}
             onMove={move}
             onMoveCancel={() => setPreview(null)}
+            lastView={canvasView}
           />
 
           <View style={styles.panel}>

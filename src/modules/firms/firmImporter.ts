@@ -25,7 +25,7 @@ export type ImportState = {
   mesaj?: string;
 };
 
-type ImportGib = Pick<GibService, "getIssuedDocuments" | "getInvoiceDetails">;
+type ImportGib = Pick<GibService, "getIssuedDocuments" | "getInvoiceDetails"> & { isDemo?: boolean };
 type ImportOptions = { today?: () => string; wait?: (ms: number) => Promise<void> };
 
 // ---- Durum (ekranlar dinler) ----
@@ -105,6 +105,8 @@ export async function countMissingWeeks(today: string = todayText()): Promise<nu
  * son faturasını okur. GİB'de hiçbir şey değiştirmez. Çalışan aktarım varsa onu döner.
  */
 export function startImport(gib: ImportGib, options: ImportOptions = {}): Promise<void> {
+  // Örnek firmalar kaydedilmesin; ekranlar bunun yerine showDemoFirms kullanır.
+  if (gib.isDemo) return Promise.reject(new Error("Deneme modunda firma aktarılmaz."));
   if (!running) {
     stopped = false;
     emit({ calisiyor: true, asama: "hafta", biten: 0, toplam: 0, basarisizHafta: 0, sonuc: null, mesaj: undefined });

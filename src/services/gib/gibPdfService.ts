@@ -1,6 +1,6 @@
 import * as FileSystem from "expo-file-system/legacy";
-import * as Print from "expo-print";
 import JSZip from "jszip";
+import { printToPdf } from "../../utils/printPdf";
 import { GibQrService } from "./gibQrService";
 
 export class GibPdfService {
@@ -44,11 +44,13 @@ export class GibPdfService {
     // GİB HTML içindeki qrvalue değerinden QR üretip qrcode alanına koy.
     html = await this.qrService.injectGibQrCodeIntoHtml(html);
 
-    // PDF çıktısı için temel HTML/CSS düzeltmeleri.
-    html = this.prepareHtmlForPdf(html);
+    return this.printHtmlToPdf(html, nameBase);
+  }
 
-    const pdf = await Print.printToFileAsync({
-      html,
+  async printHtmlToPdf(html: string, nameBase: string) {
+    const pdf = await printToPdf({
+      // PDF çıktısı için temel HTML/CSS düzeltmeleri.
+      html: this.prepareHtmlForPdf(html),
       base64: false,
     });
 

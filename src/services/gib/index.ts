@@ -1,3 +1,4 @@
+import { DemoPortal } from "./demo/demoPortal";
 import { GibClient } from "./gibClient";
 import { GibAuthService } from "./gibAuthService";
 import { CancelActionResult, GibCancelService } from "./gibCancelService";
@@ -63,16 +64,29 @@ export class GibService {
     return this.client.isLoggedIn();
   }
 
-  /** Girişi yapılmış kullanıcı kodu; giriş yoksa boş. */
+  /** Girişi yapılmış kullanıcı kodu; giriş yoksa ya da deneme modunda boş. */
   get username(): string {
-    return this.authService.username;
+    return this.isDemo ? "" : this.authService.username;
+  }
+
+  /** Deneme modu: örnek faturalarla çalışılır, GİB'e hiçbir istek gitmez. */
+  get isDemo(): boolean {
+    return this.client.demo !== null;
+  }
+
+  startDemo(): void {
+    this.client.startDemo(new DemoPortal());
   }
 
   login(username: string, password: string): Promise<string> {
     return this.authService.login(username, password);
   }
 
-  logout(): Promise<void> {
+  async logout(): Promise<void> {
+    if (this.isDemo) {
+      this.client.endDemo();
+      return;
+    }
     return this.authService.logout();
   }
 
@@ -250,6 +264,7 @@ export function toGibQueryDate(value: string): string | null {
 }
 
 export { GibClient } from "./gibClient";
+export { DEMO_SMS_CODE } from "./demo/demoPortal";
 export { GibAuthService } from "./gibAuthService";
 export { GibCancelService } from "./gibCancelService";
 export type { CancelActionResult } from "./gibCancelService";

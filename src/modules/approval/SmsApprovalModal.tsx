@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useKeyboardInset } from "../../ui";
 
 import { GibDocument } from "../../models/gibDocument";
-import { GibService } from "../../services/gib";
+import { DEMO_SMS_CODE, GibService } from "../../services/gib";
 import { extractSmsCode } from "./smsCode";
 import { useSmsApproval } from "./useSmsApproval";
 import { useSmsAutoFill } from "./useSmsAutoFill";
@@ -107,7 +107,7 @@ function SmsApprovalSheet({
   const approval = useSmsApproval({ gib, documents, onApproved });
   // Kod gönderilirken dinlemeye başlanır ki hızlı gelen SMS kaçmasın.
   useSmsAutoFill(
-    approval.step === "code" || (approval.step === "confirm" && approval.busy),
+    !gib.isDemo && (approval.step === "code" || (approval.step === "confirm" && approval.busy)),
     approval.sentAt,
     approval.setCode
   );
@@ -159,7 +159,9 @@ function SmsApprovalSheet({
               </View>
 
               <Text style={styles.hint}>
-                Onay kodu e-Arşiv portalında kayıtlı cep telefonunuza gönderilecek.
+                {gib.isDemo
+                  ? "Deneme modu: SMS gönderilmez, örnek fatura yalnız bu telefonda onaylanır."
+                  : "Onay kodu e-Arşiv portalında kayıtlı cep telefonunuza gönderilecek."}
               </Text>
             </>
           ) : null}
@@ -167,10 +169,13 @@ function SmsApprovalSheet({
           {approval.step === "code" ? (
             <>
               <Text style={styles.hint}>
-                Kod {approval.maskedPhone} numarasına gönderildi.{" "}
-                {SmsConsent
-                  ? "SMS gelince telefon mesajı okumak için sorar; \"İzin ver\"e dokununca kod kendiliğinden yazılır."
-                  : "Kodu SMS'te göründüğü gibi, büyük/küçük harfe dikkat ederek girin."}
+                {gib.isDemo
+                  ? `Deneme modunda SMS gelmez. Kod olarak ${DEMO_SMS_CODE} yazın.`
+                  : `Kod ${approval.maskedPhone} numarasına gönderildi. ${
+                      SmsConsent
+                        ? "SMS gelince telefon mesajı okumak için sorar; \"İzin ver\"e dokununca kod kendiliğinden yazılır."
+                        : "Kodu SMS'te göründüğü gibi, büyük/küçük harfe dikkat ederek girin."
+                    }`}
               </Text>
 
               <View style={styles.codeRow}>
@@ -238,7 +243,9 @@ function SmsApprovalSheet({
                 <Text style={styles.doneIcon}>✓</Text>
                 <Text style={styles.doneTitle}>Fatura onaylandı</Text>
                 <Text style={styles.hint}>
-                  {approval.outcome === "unverified"
+                  {gib.isDemo
+                    ? "Örnek fatura onaylandı; GİB'e bir şey gitmedi."
+                    : approval.outcome === "unverified"
                     ? "GİB onayı kabul etti. Güncel durumu görmek için listeyi yenileyin."
                     : documents.length > 1
                       ? `${documents.length} belge onaylandı.`

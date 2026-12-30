@@ -114,6 +114,13 @@ export class GibDocumentService {
   }
 
   async downloadDocument(document: GibDocument): Promise<string> {
+    if (this.client.demo) {
+      return this.pdfService.printHtmlToPdf(
+        this.client.demo.documentHtml(document.ettn),
+        `DENEME_${buildInvoiceFileName(document)}`
+      );
+    }
+
     const downloadUrl = this.buildDownloadUrl(document);
 
     const nameBase = buildInvoiceFileName(document);

@@ -12,6 +12,8 @@ type GibSession = GibState & {
   /** Oturum açıksa işi hemen yapar; değilse giriş penceresini açar, girilince yapar. */
   requireGib: (action?: () => void) => void;
   loggedIn: () => void;
+  /** Hesapsız deneme; örnek faturalar gösterilir. */
+  startDemo: () => void;
   logout: () => void;
 };
 
@@ -61,6 +63,7 @@ export function GibSessionProvider({ gib, store, children }: { gib: GibService; 
       gib,
       requireGib,
       loggedIn: store.loggedIn,
+      startDemo: store.startDemo,
       logout: () => {
         store.logout().catch((err) => Alert.alert("Çıkış uyarısı", err?.message ?? "GİB oturumu kapatılırken hata oluştu."));
       },
@@ -88,7 +91,7 @@ export function GibSessionProvider({ gib, store, children }: { gib: GibService; 
 }
 
 /** Giriş formu; otomatik giriş ya da çıkış sürüyorsa bekleme yazısı. */
-function GibLogin({ session, onCancel }: { session: GibSession; onCancel?: () => void }) {
+function GibLogin({ session, onCancel, onDemo }: { session: GibSession; onCancel?: () => void; onDemo?: () => void }) {
   if (session.status === "checking" || session.status === "leaving") {
     return (
       <View style={styles.wait}>
@@ -99,7 +102,7 @@ function GibLogin({ session, onCancel }: { session: GibSession; onCancel?: () =>
     );
   }
   return (
-    <LoginScreen gib={session.gib} onLoggedIn={session.loggedIn} autoLoginError={session.error} onCancel={onCancel} />
+    <LoginScreen gib={session.gib} onLoggedIn={session.loggedIn} autoLoginError={session.error} onCancel={onCancel} onDemo={onDemo} />
   );
 }
 
@@ -117,15 +120,19 @@ export function GibGate({ children, corner }: { children: ReactNode; /** Giriş 
   if (opened.current) return <WithExpiredBar>{children}</WithExpiredBar>;
   return (
     <View style={styles.fill}>
-      <GibLogin session={session} />
+      {/* Deneme yalnız buradan açılır: giriş penceresinin altında yazılmakta olan gerçek fatura olabilir. */}
+      <GibLogin session={session} onDemo={session.status === "out" ? session.startDemo : undefined} />
       <View style={[styles.corner, { top: insets.top + spacing.sm }]}>{corner}</View>
     </View>
   );
 }
 
-/** Oturum düştüğünde ya da menüden çıkılınca ekranı kapatmadan yeniden giriş çubuğu gösterir. */
+/**
+ * Oturum düştüğünde ya da menüden çıkılınca ekranı kapatmadan yeniden giriş
+ * çubuğu, deneme modunda ise örnek verilerle çalışıldığını gösterir.
+ */
 export function WithExpiredBar({ children, bottomInset = 0 }: { children: ReactNode; bottomInset?: number }) {
-  const { status, requireGib } = useGib();
+  const { status, demo, requireGib, logout } = useGib();
   return (
     <View style={styles.fill}>
       <View style={styles.fill}>{children}</View>
@@ -133,6 +140,12 @@ export function WithExpiredBar({ children, bottomInset = 0 }: { children: ReactN
         <View style={[styles.bar, { paddingBottom: spacing.sm + bottomInset }]}>
           <Text style={styles.barText}>GİB oturumu kapandı.</Text>
           <Button title="Giriş yap" size="sm" onPress={() => requireGib()} />
+        </View>
+      ) : null}
+      {status === "in" && demo ? (
+        <View style={[styles.bar, { paddingBottom: spacing.sm + bottomInset }]}>
+          <Text style={styles.barText}>Deneme modu: GİB'e bir şey gitmez.</Text>
+          <Button title="Çık" accessibilityLabel="Deneme modundan çık" size="sm" onPress={logout} />
         </View>
       ) : null}
     </View>

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { FirmRecord } from "../../modules/firms/firm.types";
 import { mergeManualFirms } from "../../modules/agenda/agendaDb";
 import { addManualFirm, initFirmTables, listFirms, retryDetails } from "../../modules/firms/firmDb";
+import { showDemoFirms } from "../../modules/firms/demoImport";
 import { ImportState, countMissingWeeks, startImport, stopImport, useImportState } from "../../modules/firms/firmImporter";
 import { isRecent, matchesFirm } from "../../modules/firms/firmRules";
 import { formatTrDate } from "../../modules/treatment/formHtml";
@@ -103,6 +104,7 @@ export function FirmListScreen({ onOpenFirm }: Props) {
 
   async function runImport(retryFailed: boolean) {
     try {
+      if (gib.isDemo) return await showDemoFirms(gib);
       if (retryFailed) await retryDetails();
       await startImport(gib);
     } catch (err: any) {

@@ -10,6 +10,7 @@ import type { FirmAddress, FirmField } from "../../modules/firms/firm.types";
 import { firmToBuyer } from "../../modules/firms/firmBuyer";
 import { isManualFirm } from "../../modules/agenda/agendaRules";
 import { deleteManualFirm, getFirm, initFirmTables, listedFirm, retryDetails, saveAddress, updateFirm } from "../../modules/firms/firmDb";
+import { showDemoFirms } from "../../modules/firms/demoImport";
 import { startImport, useImportState } from "../../modules/firms/firmImporter";
 import { FirmDocuments, documentsOf } from "../../modules/firms/firmDocuments";
 import { initOfferTables, listOffers } from "../../modules/offer/offerDb";
@@ -160,6 +161,7 @@ export function FirmScreen({
 
   async function retryAddress() {
     try {
+      if (gib.isDemo) return await showDemoFirms(gib);
       await retryDetails(firm.id);
       await startImport(gib);
     } catch (err: any) {

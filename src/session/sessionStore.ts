@@ -6,9 +6,15 @@
  * expired: kullanırken düştü (açık fatura ekranı kapanmaz) · leaving: çıkış yapılıyor
  */
 export type GibStatus = "checking" | "in" | "out" | "expired" | "leaving";
-export type GibState = { status: GibStatus; /** Otomatik giriş olmadıysa nedeni. */ error: string };
+export type GibState = {
+  status: GibStatus;
+  /** Otomatik giriş olmadıysa nedeni. */
+  error: string;
+  /** Hesapsız deneme modu; örnek faturalarla çalışılır, GİB'e bir şey gitmez. */
+  demo: boolean;
+};
 
-type Gib = { login(username: string, password: string): Promise<unknown>; logout(): Promise<void> };
+type Gib = { login(username: string, password: string): Promise<unknown>; logout(): Promise<void>; startDemo(): void };
 type Credentials = { username: string; password: string };
 
 export type SessionDeps = {
@@ -22,11 +28,11 @@ export type SessionDeps = {
 export type SessionStore = ReturnType<typeof createSessionStore>;
 
 export function createSessionStore({ gib, readCredentials, beforeLogout }: SessionDeps) {
-  let state: GibState = { status: "checking", error: "" };
+  let state: GibState = { status: "checking", error: "", demo: false };
   const listeners = new Set<() => void>();
 
-  function set(status: GibStatus, error = "") {
-    state = { status, error };
+  function set(status: GibStatus, error = "", demo = false) {
+    state = { status, error, demo };
     listeners.forEach((listener) => listener());
   }
 
@@ -58,6 +64,13 @@ export function createSessionStore({ gib, readCredentials, beforeLogout }: Sessi
 
     loggedIn: () => set("in"),
 
+    /** Yalnız oturum yokken başlar; düşmüş oturumun açık kalan gerçek faturalarıyla karışmasın. */
+    startDemo() {
+      if (state.status !== "out") return;
+      gib.startDemo();
+      set("in", "", true);
+    },
+
     expire() {
       if (state.status === "in") set("expired");
     },
@@ -65,9 +78,11 @@ export function createSessionStore({ gib, readCredentials, beforeLogout }: Sessi
     /** Çıkış bitene kadar "leaving" kalır; bu sırada girilirse yeni oturum da silinirdi. */
     async logout(): Promise<void> {
       if (state.status !== "in" && state.status !== "expired") return;
-      set("leaving");
+      const { demo } = state;
+      set("leaving", "", demo);
       try {
-        await beforeLogout();
+        // Denemede hesaba ait bir şey saklanmaz; gerçek hesabın saklı listesi silinmesin.
+        if (!demo) await beforeLogout();
         await gib.logout();
       } finally {
         set("out");

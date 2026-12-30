@@ -71,6 +71,12 @@ export function useInvoiceDraftCreation({
     setCreatedMessage("");
   }
 
+  /** Alıcı ve son kalemler telefonda saklanır; başarı akışını bekletmez. Deneme faturası gerçek kayıtlara karışmaz. */
+  function rememberBuyer(input: InvoiceDraftInput) {
+    if (gib.isDemo) return;
+    upsertBuyerFromInvoiceInput(input).catch((e) => console.warn("buyer upsert failed", e));
+  }
+
   async function createDraft() {
     const validationError = validateForm();
 
@@ -156,10 +162,7 @@ export function useInvoiceDraftCreation({
 
       Alert.alert("Başarılı", "Fatura taslağı oluşturuldu.");
 
-      // Alıcıyı ve son fatura kalemlerini yerel hafızaya kaydet; başarı akışını bekletme/bozma.
-      upsertBuyerFromInvoiceInput(input).catch((e) =>
-        console.warn("buyer upsert failed", e)
-      );
+      rememberBuyer(input);
     } catch (err: any) {
       if (err instanceof DuplicateInvoiceError) {
         confirmDuplicate(draftInput, err.existing);
@@ -194,7 +197,7 @@ export function useInvoiceDraftCreation({
       setCreatedMessage(message);
       Alert.alert(result.verified ? "Başarılı" : "Kontrol Edin", message);
 
-      upsertBuyerFromInvoiceInput(draftInput).catch((e) => console.warn("buyer upsert failed", e));
+      rememberBuyer(draftInput);
     } catch (err: any) {
       const message = err?.message ?? "Taslak güncellenemedi.";
       setResultText(message);

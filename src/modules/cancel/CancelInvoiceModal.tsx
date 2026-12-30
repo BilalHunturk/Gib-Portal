@@ -116,7 +116,7 @@ export function CancelInvoiceModal({
         ? await gib.createCancellationRequest(document, trimmed)
         : await gib.deleteDraftInvoice(document, trimmed);
 
-      if (result.mode === "cancellation_requested") {
+      if (result.mode === "cancellation_requested" && !gib.isDemo) {
         await recordCancelRequest({
           ettn: document.ettn,
           belgeNo: document.belgeNo,

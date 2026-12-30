@@ -36,6 +36,8 @@ Eski uygulamadan ayrı bir uygulamadır; onun üstüne kurulmaz, kayıtlarını 
 Uygulama GİB'e girmeden açılır. Giriş yalnız fatura işlerinde ve firmaları faturalardan getirirken istenir.
 "Beni hatırla" açıksa kendiliğinden girer. Telefonunu ekran kilidiyle koru: uygulamayı açan herkes kayıtları görür.
 
+**Deneme modu:** Hesabın yoksa **Faturalar** sekmesindeki giriş ekranında **Deneme modunu aç**'a dokun. Örnek faturalarla kesme, düzenleme, onay (kod: 123456), iptal ve PDF denenir. GİB'e hiçbir şey gitmez, kayıtlarına karışmaz; **Çık** deyince silinir.
+
 **Yeni tarihle kopyala** eski formu doldurur ama imzayı getirmez; yeni işi müşteri yeniden imzalar. **Düzelt** aynı müşteride imzayı korur.
 
 ## Yeni telefon ya da yeni firma

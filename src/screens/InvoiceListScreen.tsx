@@ -206,7 +206,9 @@ export function InvoiceListScreen({
       }
       const buyer = mapGibInvoiceDetailToSavedBuyer(detail);
       // Yerel hafızaya da kaydet ki sonraki faturalarda isim yazınca doğrudan çıksın.
-      upsertSavedBuyer(buyer).catch((err) => console.warn("repeat buyer cache failed", err));
+      if (!handlers.current.gib.isDemo) {
+        upsertSavedBuyer(buyer).catch((err) => console.warn("repeat buyer cache failed", err));
+      }
       handlers.current.onRepeatInvoice(buyer);
     } catch (err: any) {
       if (isCurrent()) Alert.alert("Bilgi Alınamadı", err?.message ?? "Fatura detayları alınamadı.");

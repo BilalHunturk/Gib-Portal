@@ -1,6 +1,7 @@
 import axios from "axios";
 
 import { USE_TEST_ENV } from "../../config/env";
+import type { DemoPortal } from "./demo/demoPortal";
 import {
   GibApiError,
   GibConnectionError,
@@ -49,6 +50,22 @@ export class GibClient {
   private reauthInFlight: Promise<boolean> | null = null;
   private onSessionExpired: (() => void) | null = null;
   private sessionExpiredNotified = false;
+  private demoPortal: DemoPortal | null = null;
+
+  /** Deneme modundaki sahte GİB; doluyken hiçbir istek ağa çıkmaz. */
+  get demo(): DemoPortal | null {
+    return this.demoPortal;
+  }
+
+  startDemo(portal: DemoPortal) {
+    this.demoPortal = portal;
+    this.setToken("deneme");
+  }
+
+  endDemo() {
+    this.demoPortal = null;
+    this.clearToken();
+  }
 
   getToken() {
     return this.token;
@@ -236,6 +253,10 @@ export class GibClient {
     params: Record<string, FormValue>,
     timeout: number
   ) {
+    if (this.demoPortal) {
+      return this.demoPortal.request(params);
+    }
+
     const url = `${BASE_URL}${path}`;
     const startedAt = Date.now();
 

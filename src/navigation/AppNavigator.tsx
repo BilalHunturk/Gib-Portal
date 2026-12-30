@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useMemo, useRef, useState } from "react";
 import { NavigationContainer, DefaultTheme, LinkingOptions, NavigatorScreenParams, useFocusEffect } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -8,7 +8,7 @@ import { BankInfoScreen } from "../screens/BankInfoScreen";
 import type { GibDocument } from "../models/gibDocument";
 import type { DraftEditTarget } from "../screens/invoice-draft/domain/draftEdit";
 import { WithExpiredBar, useGib } from "../session/GibSession";
-import { ErrorBoundary, colors } from "../ui";
+import { Button, ErrorBoundary, colors, spacing } from "../ui";
 import { FirmProfileScreen } from "../screens/treatment/FirmProfileScreen";
 import { TreatmentFormScreen } from "../screens/treatment/TreatmentFormScreen";
 import { TreatmentSignScreen } from "../screens/treatment/TreatmentSignScreen";
@@ -30,7 +30,7 @@ import { linkInvoice } from "../modules/treatment/formRules";
 import { savedBuyerForForm } from "../modules/treatment/formBuyer";
 import { InvoicePrefill, buildInvoicePrefill, buyerForInvoice } from "../modules/treatment/invoicePrefill";
 import { getFirmProfile, getForm, saveForm } from "../modules/treatment/treatmentDb";
-import { Alert } from "react-native";
+import { Alert, Text, View } from "react-native";
 
 export type RootStackParamList = {
   Setup: undefined;
@@ -185,7 +185,7 @@ export function AppNavigator({ needsSetup }: Props) {
           </Stack.Screen>
           <Stack.Screen name="InvoiceDraft">
             {({ navigation, route }) => (
-              <DraftWithSession>
+              <DraftWithSession onClose={() => navigation.goBack()}>
                 <InvoiceDraftScreen
                   gib={gib}
                   onBack={() => navigation.goBack()}
@@ -198,7 +198,8 @@ export function AppNavigator({ needsSetup }: Props) {
                   onListOutdated={() => setListVersion((v) => v + 1)}
                   onDraftCreated={(doc) => {
                     const formId = route.params?.formId;
-                    if (formId) {
+                    // Deneme faturası gerçek forma bağlanmaz.
+                    if (formId && !gib.isDemo) {
                       linkInvoiceToForm(formId, doc.ettn, doc.belgeNo);
                     }
                   }}
@@ -292,9 +293,24 @@ export function AppNavigator({ needsSetup }: Props) {
   );
 }
 
-/** Fatura yazılırken oturum düşerse yazılanlar kalır, altta giriş çubuğu çıkar. */
-function DraftWithSession({ children }: { children: React.ReactNode }) {
-  return <WithExpiredBar bottomInset={useSafeAreaInsets().bottom}>{children}</WithExpiredBar>;
+/**
+ * Fatura yazılırken oturum düşerse yazılanlar kalır, altta giriş çubuğu çıkar.
+ * Denemede açılan fatura ise denemeyle kapanır; sonra gerçek hesapla girilince
+ * örnek bilgiler GİB'e gönderilemesin.
+ */
+function DraftWithSession({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  const { demo } = useGib();
+  const { bottom } = useSafeAreaInsets();
+  const openedInDemo = useRef(demo);
+  if (openedInDemo.current && !demo) {
+    return (
+      <View style={{ flex: 1, justifyContent: "center", gap: spacing.md, padding: spacing.xl, backgroundColor: colors.background }}>
+        <Text style={{ color: colors.textMuted, textAlign: "center" }}>Deneme modu kapandı, örnek fatura silindi.</Text>
+        <Button title="Geri dön" onPress={onClose} />
+      </View>
+    );
+  }
+  return <WithExpiredBar bottomInset={bottom}>{children}</WithExpiredBar>;
 }
 
 /** İlk kurulum. Yedekten dönülünce firma bilgisi geldiyse kendiliğinden geçilir. */

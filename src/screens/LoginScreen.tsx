@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { GIB_PORTAL_URL } from "../config/links";
 import { GibService } from "../services/gib";
@@ -25,10 +26,13 @@ type Props = {
   autoLoginError?: string;
   /** Pencere olarak açıldıysa girmeden kapatır. */
   onCancel?: () => void;
+  /** Hesapsız deneme modunu açar; verilmezse düğme görünmez. */
+  onDemo?: () => void;
 };
 
-export function LoginScreen({ gib, onLoggedIn, autoLoginError, onCancel }: Props) {
+export function LoginScreen({ gib, onLoggedIn, autoLoginError, onCancel, onDemo }: Props) {
   const keyboardInset = useKeyboardInset();
+  const insets = useSafeAreaInsets();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -87,7 +91,7 @@ export function LoginScreen({ gib, onLoggedIn, autoLoginError, onCancel }: Props
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
-        contentContainerStyle={[styles.container, Platform.OS === "android" && keyboardInset > 0 && { paddingBottom: spacing.xl + keyboardInset }]}
+        contentContainerStyle={[styles.container, { paddingTop: insets.top + spacing.lg }, Platform.OS === "android" && keyboardInset > 0 && { paddingBottom: spacing.xl + keyboardInset }]}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.brand}>
@@ -165,6 +169,13 @@ export function LoginScreen({ gib, onLoggedIn, autoLoginError, onCancel }: Props
           {onCancel ? <Button title="Vazgeç" variant="ghost" onPress={onCancel} disabled={loading} /> : null}
         </View>
 
+        {onDemo ? (
+          <View style={styles.demo}>
+            <Button title="Deneme modunu aç" variant="secondary" onPress={onDemo} disabled={loading} />
+            <Text style={styles.footer}>Hesap gerekmez. Örnek faturalar, GİB'e bir şey gitmez.</Text>
+          </View>
+        ) : null}
+
         <Text style={styles.footer}>
           Bilgileriniz yalnızca GİB e-Arşiv portalına gönderilir.
         </Text>
@@ -220,6 +231,9 @@ const styles = StyleSheet.create({
     borderColor: "#e9ecf0",
     padding: spacing.lg + 4,
     gap: spacing.lg,
+  },
+  demo: {
+    gap: spacing.sm,
   },
   centered: {
     alignSelf: "center",

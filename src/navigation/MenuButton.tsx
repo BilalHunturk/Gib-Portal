@@ -30,7 +30,7 @@ const openSupport = () =>
 export function MenuButton({ disabled }: { disabled?: boolean }) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const route = useRoute();
-  const { status, requireGib, logout } = useGib();
+  const { status, demo, requireGib, logout } = useGib();
   const [open, setOpen] = useState(false);
 
   // İlk kurulum bitmeden menü yok; kurulum adımı atlanmasın.
@@ -63,7 +63,7 @@ export function MenuButton({ disabled }: { disabled?: boolean }) {
         ]}
         footer={
           signedIn
-            ? { label: "GİB oturumunu kapat", onPress: logout }
+            ? { label: demo ? "Deneme modundan çık" : "GİB oturumunu kapat", onPress: logout }
             : { label: "GİB'e giriş yap", onPress: () => requireGib(), disabled: status !== "out" }
         }
       />

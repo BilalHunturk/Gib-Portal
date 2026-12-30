@@ -1,4 +1,5 @@
 import * as SQLite from "expo-sqlite";
+import { guardDatabaseClass } from "./releasedRetry";
 
 export const DB_NAME = "gib_app.db";
 let db: any = null;
@@ -17,6 +18,7 @@ export function initDatabase(): Promise<void> {
 
 async function openAndPrepare(): Promise<void> {
   if (!db) {
+    guardDatabaseClass(SQLite.SQLiteDatabase);
     const opened = await SQLite.openDatabaseAsync(DB_NAME);
     try {
       // Yazmalar okumaları bekletmez ve belirgin biçimde hızlanır.
